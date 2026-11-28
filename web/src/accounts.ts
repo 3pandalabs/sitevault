@@ -245,7 +245,7 @@ export type SharedCreate = { kind: "created" | "exists"; advaultUserId: string }
  */
 export async function createAdvaultAccount(
   api: AdvaultApi,
-  input: { email: string; password: string; createdAt?: string; sitevaultUsedAt?: string },
+  input: { email: string; password: string; createdAt?: string; sitevaultUsedAt?: string; referralCode?: string },
 ): Promise<SharedCreate> {
   const r = await advaultPost(api, "/internal/sitevault/accounts", input);
   const id = typeof r?.body.userId === "string" ? r.body.userId : null;
@@ -253,6 +253,20 @@ export async function createAdvaultAccount(
   if (r?.status === 409 && r.body.error === "email_exists" && id) return { kind: "exists", advaultUserId: id };
   if (r) console.warn("advault account create refused", { status: r.status, error: r.body.error });
   return null;
+}
+
+/** Referral program (referral.ts): count one ?ref= click in AdVault. Never throws. */
+export async function sendReferralClick(api: AdvaultApi, code: string): Promise<void> {
+  await advaultPost(api, "/referrals/click", { code, app: "sitevault" });
+}
+
+/** Referral program: a paid SiteVault Stripe payment, for AdVault to earn commission on. Never throws. */
+export async function forwardReferralPayment(
+  api: AdvaultApi,
+  body: { userId: string; stripeEventId: string; sourceId: string; amountMinor: number; currency: string; stripeRefs: string[] },
+): Promise<boolean> {
+  const r = await advaultPost(api, "/internal/sitevault/referral-payments", body);
+  return r?.status === 200;
 }
 
 /** Tell AdVault this account uses SiteVault (has a website). Idempotent; never throws. */
@@ -302,9 +316,16 @@ export async function changePassword(api: AdvaultApi, email: string, currentPass
  * When AdVault can't be reached the account is made here with a local
  * password and moves to the shared account on a later sign-in.
  */
-export async function signUpShared(kv: KVNamespace, api: AdvaultApi, email: string, password: string): Promise<Account | "exists"> {
+export async function signUpShared(
+  kv: KVNamespace,
+  api: AdvaultApi,
+  email: string,
+  password: string,
+  referralCode?: string | null,
+): Promise<Account | "exists"> {
   if (await kv.get(emailKey(email))) return "exists";
-  const shared = await createAdvaultAccount(api, { email, password });
+  // referralCode: the 3pl_ref cookie (referral.ts); AdVault credits it once.
+  const shared = await createAdvaultAccount(api, { email, password, ...(referralCode ? { referralCode } : {}) });
   if (shared?.kind === "exists") return "exists";
   if (shared?.kind === "created") return createAccount(kv, email, null, { advaultUserId: shared.advaultUserId });
   console.warn("shared account unavailable, local sign-up");

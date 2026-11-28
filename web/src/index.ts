@@ -46,6 +46,7 @@
 // D1 STATS (optional): aggregate visit counters, see stats.ts. Writes go
 // through ctx.waitUntil so a stats failure never slows or breaks a page.
 
+import { refClickCode, refCookieToSet, refFromCookies, referralPaymentFromStripe } from "./referral.js";
 import { photoUrl, renderHold, renderPolicyPage, renderSite, renderSubPage, reviewResultPage, type RenderContext } from "./render.js";
 import { ASSET_LINKS, PWA_ICONS, PWA_MANIFEST, SERVICE_WORKER, pngBytes } from "./pwa.js";
 import { OG_PNG } from "./og-image.js";
@@ -71,6 +72,8 @@ import {
   markSitevaultUsed,
   moveToSharedAccount,
   signUpShared,
+  sendReferralClick,
+  forwardReferralPayment,
   addSiteToAccount,
   clearCookie,
   currentAccount,
@@ -236,9 +239,28 @@ const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    return httpsRedirect(request, env) ?? withHsts(request, env, await withAppMode(request, env, await handle(request, env, ctx)));
+    return httpsRedirect(request, env) ?? withHsts(request, env, withReferral(request, env, ctx, await withAppMode(request, env, await handle(request, env, ctx))));
   },
 } satisfies ExportedHandler<Env>;
+
+/**
+ * Referral program (referral.ts): a MAIN-host GET/HEAD with ?ref=CODE sets the
+ * shared 3pl_ref cookie (first click wins, 60 days, .3pandalabs.com) and
+ * counts one click in AdVault. Never on customer sites or in embed mode.
+ */
+function withReferral(request: Request, env: Env, ctx: ExecutionContext, res: Response): Response {
+  if (request.method !== "GET" && request.method !== "HEAD") return res;
+  const url = new URL(request.url);
+  if (!url.searchParams.has("ref") || url.hostname !== new URL(env.PUBLIC_ORIGIN).hostname || isEmbedRequest(url)) return res;
+  const cookies = request.headers.get("cookie");
+  const click = request.method === "GET" ? refClickCode(url, cookies) : null;
+  if (click) ctx.waitUntil(sendReferralClick(advaultApi(env), click));
+  const set = refCookieToSet(url, cookies);
+  if (!set) return res;
+  const headers = new Headers(res.headers);
+  headers.append("set-cookie", set);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
 
 /** Embed mode (AdVault's frame) is left exactly as it was: no app-mode rewriting there. */
 function isEmbedRequest(url: URL): boolean {
@@ -527,7 +549,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, head = f
     if ((path === "/api/billing/checkout" || path === "/api/billing/portal") && isAppRequest(request)) return appPaymentsBlocked();
     if (path === "/api/billing/checkout") return billingCheckout(request, env);
     if (path === "/api/billing/portal") return billingPortal(request, env);
-    if (path === "/webhooks/stripe") return stripeWebhook(request, env);
+    if (path === "/webhooks/stripe") return stripeWebhook(request, env, ctx);
     let m = path.match(/^\/api\/sites\/([a-z0-9-]+)$/);
     if (m) return updateSite(request, env, m[1]!);
     m = path.match(/^\/api\/sites\/([a-z0-9-]+)\/menu$/);
@@ -1789,7 +1811,7 @@ async function billingPortal(request: Request, env: Env): Promise<Response> {
 // for objects not tagged metadata.app = "sitevault" are acknowledged (200)
 // and ignored. Every processed event id is kept 30 days (evt:<id>) so a
 // retried delivery can't add credits twice.
-async function stripeWebhook(request: Request, env: Env): Promise<Response> {
+async function stripeWebhook(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   if (!env.STRIPE_WEBHOOK_SECRET) return json({ error: "webhook_disabled" }, 503);
   const raw = await request.text();
   const ok = await verifyStripeSignature(request.headers.get("stripe-signature"), raw, env.STRIPE_WEBHOOK_SECRET, Math.floor(Date.now() / 1000));
@@ -1814,6 +1836,18 @@ async function stripeWebhook(request: Request, env: Env): Promise<Response> {
   const { billing, cancel } = applyEvent(billingOf(site), ev, new Date());
   await saveSite(env, { ...site, billing });
   if (evtId) await env.SITES.put(`evt:${evtId}`, "1", { expirationTtl: 30 * 24 * 60 * 60 });
+  // Referral program: AdVault (which holds the shared account and the
+  // commissions) earns a referrer commission on this payment if the owner was
+  // referred. Only linked accounts; idempotent on the event id over there.
+  const pay = referralPaymentFromStripe(evt);
+  if (pay && site.ownerId) {
+    const owner = await loadAccount(env.SITES, site.ownerId);
+    if (owner?.advaultUserId) {
+      const send = forwardReferralPayment(advaultApi(env), { userId: owner.advaultUserId, ...pay });
+      if (ctx) ctx.waitUntil(send);
+      else await send;
+    }
+  }
   console.log("billing_event", { type: ev.type, slug: site.slug, plan: billing.plan, paidUntil: billing.paidUntil });
   if (cancel && env.STRIPE_SECRET_KEY) {
     try {
@@ -2289,7 +2323,7 @@ async function authSubmit(request: Request, env: Env, ctx: ExecutionContext, kin
   }
   const problem = emailProblem(email) ?? passwordProblem(password);
   if (problem) return again(problem);
-  const made = await signUpShared(env.SITES, advaultApi(env), email, password);
+  const made = await signUpShared(env.SITES, advaultApi(env), email, password, refFromCookies(request.headers.get("cookie")));
   if (made === "exists") return again("This email already has a 3PandaLabs account (SiteVault or AdVault). Sign in instead.", 409);
   console.log("account_created", { id: made.id });
   return redirectTo(env, next, sessionCookie(await startSession(env.SITES, made.id)));
@@ -3120,7 +3154,7 @@ async function createSite(request: Request, env: Env, ctx: ExecutionContext): Pr
 
   let owner: Account | null = signedIn;
   if (!owner) {
-    const made = await signUpShared(env.SITES, advaultApi(env), acctEmail, acctPassword).catch(async (err: unknown) => {
+    const made = await signUpShared(env.SITES, advaultApi(env), acctEmail, acctPassword, refFromCookies(request.headers.get("cookie"))).catch(async (err: unknown) => {
       await releaseAddress(env, address);
       throw err;
     });

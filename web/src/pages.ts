@@ -69,6 +69,8 @@ import { DOLLARS, PACK_CREDITS, planCovers, type Billing, type CheckoutKind, typ
 import type { SiteStats } from "./stats.js";
 
 const CONTACT = "sitevault@3pandalabs.com";
+/** One program terms page for both apps (AdVault web/src/app/referral-terms). */
+const REFERRAL_TERMS_URL = "https://advault.3pandalabs.com/referral-terms";
 
 /** The main site's origin, for share tags (og:url / og:image need absolute URLs). */
 const SITE_ORIGIN = "https://sitevault.3pandalabs.com";
@@ -390,7 +392,7 @@ ${opts.embed ? "" : `<div class="backdrop" aria-hidden="true"><i class="b1"></i>
 ${opts.body}
 </main>
 ${opts.embed ? "" : `<footer><div class="wrap">
-  <div class="links"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/faq">FAQ</a><a href="/contact">Contact us</a><span class="follow">Follow us <a href="https://www.facebook.com/sitevaultsites" target="_blank" rel="noopener noreferrer" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg></a> <a href="https://x.com/3pandalabs" target="_blank" rel="noopener noreferrer" aria-label="3PandaLabs on X" title="3PandaLabs on X"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a></span></div>
+  <div class="links"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/faq">FAQ</a><a href="/contact">Contact us</a><a href="${REFERRAL_TERMS_URL}">Referral program</a><span class="follow">Follow us <a href="https://www.facebook.com/sitevaultsites" target="_blank" rel="noopener noreferrer" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg></a> <a href="https://x.com/3pandalabs" target="_blank" rel="noopener noreferrer" aria-label="3PandaLabs on X" title="3PandaLabs on X"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a></span></div>
   <div class="legal"><span>&copy; 3PandaLabs LLC, USA.</span><span>All rights reserved.</span></div>
   <p class="tagline">Built by pandas. Loved by people.</p>
 </div></footer>`}
@@ -1940,6 +1942,14 @@ export function accountPage(
   <p class="hint">Your website is not removed by this. To have it taken offline and its photos deleted, email <a href="mailto:${CONTACT}">${CONTACT}</a> with your web address. <a href="/privacy#delete-account">What is deleted and what is kept</a>.</p>
   <div class="buttons"><a class="btn ghost" href="/go/advault?to=${encodeURIComponent("/dashboard/settings#delete-account")}">Delete my account</a></div>
 </div>`;
+  // Referral program (referral.ts): the program and the partner page live in
+  // AdVault (shared account), so this signs the owner in there. No payment on
+  // that page, so it shows in the Android app too.
+  const referEarn = `<div class="notice" id="refer" style="margin-top:28px">
+  <p><strong>Refer &amp; earn</strong></p>
+  <p class="hint">Know a business that needs a website or video ads? Share your link. When they pay for SiteVault or AdVault, you earn 20% of what they pay us for their first 12 months. Your link and earnings are in AdVault (same sign-in).</p>
+  <div class="buttons"><a class="btn ghost" href="/go/advault?to=${encodeURIComponent("/dashboard/refer")}">Get my referral link</a> <a class="btn ghost" href="${REFERRAL_TERMS_URL}">Program terms</a></div>
+</div>`;
   const STATE: Record<string, string> = { live: "Live", unpublished: "Not published yet", grace: "Payment overdue", paused: "Paused" };
   const claimForm = `<form method="post" action="/account/claim" class="notice" style="margin-top:28px">
   <p><strong>Made a website before accounts existed?</strong> Paste its private edit link to add it here.</p>
@@ -1984,6 +1994,7 @@ ${opts.pwChanged ? `<p class="notice ok" role="status">Your password has been ch
 ${rows}
 ${footer}
 ${changePw}
+${referEarn}
 ${deleteAccount}
 </section>`,
   });
@@ -2112,7 +2123,8 @@ export function privacyPage(): string {
 <h2>What we don't do</h2>
 <ul>
   <li>No advertising trackers or third-party analytics on SiteVault or on the websites it makes. Visit counts are kept by us (3PandaLabs), as described above.</li>
-  <li>Two cookies at most, both on sitevault.3pandalabs.com only: a sign-in cookie, set only when you sign in, that keeps you signed in; and, only in our Android app, a cookie named <code>sv_app</code> that just says the page is open in the app (it holds no ID and ends when the browser session ends). The websites we make (on 3pandasite.com) never set or read cookies.</li>
+  <li>Three cookies at most: a sign-in cookie on sitevault.3pandalabs.com, set only when you sign in, that keeps you signed in; only in our Android app, a cookie named <code>sv_app</code> that just says the page is open in the app (it holds no ID and ends when the browser session ends); and, only if you arrive through a partner&rsquo;s referral link (one with <code>?ref=</code>), a cookie named <code>3pl_ref</code> that holds that partner&rsquo;s code for 60 days and is shared with AdVault on 3pandalabs.com. The websites we make (on 3pandasite.com) never set or read cookies.</li>
+  <li><strong>Referral program.</strong> If you create an account within those 60 days, we note on your account which partner referred you and when, and the partner earns a commission on what you pay us. The partner sees only totals, never your name or email. Clicks on a referral link are counted as daily totals, with no IP address. If you are a partner, your code, commissions and PayPal or Wise payout email are kept by AdVault. See the <a href="${REFERRAL_TERMS_URL}">referral program terms</a>.</li>
   <li>We don't sell or share your details. They're shown on your website because you asked us to publish them.</li>
 </ul>
 <h2>Where it's kept</h2>

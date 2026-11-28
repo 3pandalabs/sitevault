@@ -205,7 +205,7 @@ The limit is **one website per account**, not per phone number. Create (`/new` r
   `CATEGORIES[*].brand` colour against white.
 - **Visits to sitevault.3pandalabs.com itself** (2026-11-25): `COUNT` in `helper-client.ts` beacons to our own counter (3pandalabs/admin `visits/`, admin page Visitors tab). Totals only; first path segment only. Never on customer sites.
 - **Privacy**: no third-party analytics or trackers, on SiteVault or
-  customer sites; the ONLY cookies are the sign-in cookie on the main site, set only when someone signs in, and the Android app's `sv_app` session cookie (no ID; see "Android app: payments on the website only") (our own aggregate visit counts are described on the privacy page). Maps are a link, never an embed. Change the privacy page in the
+  customer sites; the ONLY cookies are the sign-in cookie on the main site, set only when someone signs in, the Android app's `sv_app` session cookie (no ID; see "Android app: payments on the website only"), and the referral cookie `3pl_ref` (partner code only, set only after a `?ref=` link; see "Referral program") (our own aggregate visit counts are described on the privacy page). Maps are a link, never an embed. Change the privacy page in the
   same PR as any change to what is stored.
 - Edit access is a **secret edit key** (only its SHA-256 is stored), shown
   once on the done page. **No self-service delete** (2026-11-15): owners email sitevault@3pandalabs.com; ops confirms by calling the site phone, cancels any Stripe subscription, checks no AdVault campaign links to it, then `POST /api/admin/sites/<slug>/remove` (ADMIN_TOKEN). Removal deletes photos and keeps a `removed` record
@@ -215,6 +215,28 @@ The limit is **one website per account**, not per phone number. Create (`/new` r
   counts/traffic/process/database`); `uptimeSeconds/traffic/process/database` are null for
   a Worker (no process; `Date.now()` at module scope is 0 in Workers, which once reported ~56 years). The admin page shows null as "—".
 - **HEAD = GET without a body** on every route (the `fetch` wrapper routes it as GET with `head` set: no visit counted, a `/done` handoff not used up). Other methods on a customer site get 405 (`allow: GET, HEAD`), never a redirect: a 302 to `/` keeps the method and looped. Worker-level tests: `test/worker.test.ts` (in-memory KV/R2/D1).
+
+## Referral program (2026-11-28, `src/referral.ts`) — DRAFT terms, owner review pending
+
+The program (codes, attribution, commissions, payouts, partner page, terms)
+lives in AdVault (advault CLAUDE.md "Referral program", `lib/referrals`,
+config `api/src/lib/referrals/config.ts`), because the account store is shared.
+SiteVault only:
+- `withReferral` (index.ts fetch wrapper): a MAIN-host GET with `?ref=CODE`
+  sets `3pl_ref=CODE` (60 days, `Domain=3pandalabs.com`, first click wins: the
+  same rules as AdVault `web/src/lib/referral.ts`) and counts one click
+  (`POST {ADVAULT_API_URL}/referrals/click`, waitUntil). Never on customer
+  sites or embed mode.
+- Sign-up (`/signup` and the build form) passes the cookie's code to
+  `POST /internal/sitevault/accounts` as `referralCode`.
+- The Stripe webhook forwards each paid SiteVault payment
+  (`invoice.paid`; `checkout.session.completed` only for one-time payments)
+  for an AdVault-linked owner to `POST /internal/sitevault/referral-payments`
+  (`referralPaymentFromStripe`). Refunds/disputes are handled by AdVault's own
+  Stripe endpoint (same Stripe account).
+- `/account` "Refer & earn" -> `/go/advault?to=/dashboard/refer`; footer
+  "Referral program" -> AdVault's `/referral-terms`. Privacy page lists the cookie.
+- Deploy order: advault-api + advault-web first. Tests: `test/referral.test.ts`.
 
 ## Android app (Google Play)
 
