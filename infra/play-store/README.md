@@ -48,3 +48,9 @@ npm run frame         # screenshots/framed/ (captioned; upload these)
 3. Test and release → **Internal testing** → create release → upload the signed `sitevault-1.0.0-threepandalabs.aab`.
 4. Copy all App Signing fingerprints into `web/src/pwa.ts`, deploy the Worker, verify with the link above, and install from the internal track: no URL bar = verified.
 5. Promote to Production and submit for review. (Organization account: no 12-tester/14-day closed test rule.)
+
+## Release status (2026-11-28)
+
+- **In Google review:** Production 1.0.0 (US rollout), full description change, phone screenshots. Managed publishing is ON, so nothing goes live until someone clicks **Publish** after approval.
+- **Saved as draft, not sent:** the "Before & after photos" line in the full description (#144). Held so it can't slow the launch review.
+- **After approval:** 1) Publishing overview → Publish (app goes live). 2) Send the draft listing change for review. The live app and listing stay up while it's reviewed; publish again once approved.
