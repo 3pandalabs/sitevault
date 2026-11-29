@@ -18,7 +18,16 @@
   // Local dev only: the Worker sees https, as in production (it redirects http).
   "dev": { "upstream_protocol": "https" },
   "kv_namespaces": [{ "binding": "SITES", "id": "3b04019ee45b408f9e53edd403d14db7" }],
-  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "sitevault-photos" }],
+  "r2_buckets": [
+    { "binding": "PHOTOS", "bucket_name": "sitevault-photos" },
+    // Daily backup target (src/backup.ts): KV + D1 exports, photos inventory and
+    // second copies of customer-site files. Created with location hint ENAM.
+    { "binding": "BACKUPS", "bucket_name": "sitevault-backups" }
+  ],
+  // Daily backup: every 5 minutes 03:00-04:55 UTC. Free plan (10 ms CPU a tick),
+  // so a run is a resumable state machine; it is done after the first tick today
+  // and later ticks only read the state. Keep in sync with BACKUP_CRON.
+  "triggers": { "crons": ["*/5 3-4 * * *"] },
   // Cloudflare Images: shrinks uploaded photos to web size (free tier covers
   // 5,000 transformations a month). Code falls back to the original if absent.
   "images": { "binding": "IMAGES" },
@@ -43,9 +52,6 @@
     // Festive season prices: plans paid on or before this day (UTC) keep Basic
     // $29 / Pro $59 a year for life. Remove (or empty) to end the offer; locked sites keep them.
     "FESTIVE_UNTIL": "2027-01-31",
-    // Owner emails that publish websites free (3PandaLabs admins), comma-separated.
-    // Their sites are comped at creation: live at once, no payment, no expiry.
-    "ADMIN_EMAILS": "anil.s.sv@gmail.com",
     // Stripe price ids (shared org account). Empty = that checkout answers 503.
     "STRIPE_PRICE_BASIC": "price_1UcBuTCrSBBxBBeWqKauA3yi",
     "STRIPE_PRICE_BASIC_FESTIVE": "price_1UcBuUCrSBBxBBeWuMsYwYt2",
@@ -53,7 +59,9 @@
     "STRIPE_PRICE_PRO_FESTIVE": "price_1UcCECCrSBBxBBeWQAUKiaW0",
     "STRIPE_PRICE_PRO_ADVAULT": "price_1UcBuVCrSBBxBBeWwu6DgSZT",
     "STRIPE_PRICE_CREDITS": "price_1Uc8ecCrSBBxBBeWb1OpSjo6"
-    // Secrets (wrangler secret put): METRICS_TOKEN (shared org token, for
+    // Secrets (wrangler secret put): ADMIN_EMAILS (owner emails that publish free,
+    // comma-separated; a secret so no personal email sits in this public repo),
+    // OPS_NTFY_TOPIC (backup failure alerts, optional), METRICS_TOKEN (shared org token, for
     // admin.3pandalabs.com), ADMIN_TOKEN (takedowns). Both optional: the
     // endpoints answer 503 while unset, so a missing secret never bricks a deploy.
     // STRIPE_SECRET_KEY (restricted key) and STRIPE_WEBHOOK_SECRET are optional

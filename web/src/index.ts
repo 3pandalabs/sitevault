@@ -192,6 +192,7 @@ import {
   reviewCardPage,
 } from "./leads-pages.js";
 import { qrSvg } from "./qr.js";
+import { backupTick, isLastTick } from "./backup.js";
 import { MAX_LEN, MAX_RENAMES, addressProblem, normaliseAddress, suggestAddresses } from "./address.js";
 
 export interface Env {
@@ -205,7 +206,7 @@ export interface Env {
   SITES_DOMAIN?: string;
   METRICS_TOKEN?: string;
   ADMIN_TOKEN?: string;
-  /** Comma-separated owner emails that publish websites free (3PandaLabs admins). */
+  /** Secret (wrangler secret put): comma-separated owner emails that publish websites free (3PandaLabs admins). */
   ADMIN_EMAILS?: string;
   /** Shared with advault-api (SITEVAULT_INTERNAL_TOKEN) for one-click sites. */
   INTERNAL_TOKEN?: string;
@@ -229,6 +230,10 @@ export interface Env {
   STRIPE_PRICE_PRO?: string;
   STRIPE_PRICE_PRO_ADVAULT?: string;
   STRIPE_PRICE_CREDITS?: string;
+  /** R2 sitevault-backups: the daily backup (backup.ts). Optional: the cron skips without it. */
+  BACKUPS?: R2Bucket;
+  /** Secret: the org's public ntfy.sh alert topic (same as the watchdog's). Unset = backup failures only logged. */
+  OPS_NTFY_TOPIC?: string;
 }
 
 /** SiteVault's own public pages (the ones with a `path` in pages.ts). Never owner pages or customer sites. */
@@ -240,6 +245,11 @@ const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     return httpsRedirect(request, env) ?? withHsts(request, env, withReferral(request, env, ctx, await withAppMode(request, env, await handle(request, env, ctx))));
+  },
+  /** Daily backup (backup.ts): BACKUP_CRON fires every 5 minutes 03:00-04:55 UTC; each tick does a bounded chunk. */
+  async scheduled(controller: ScheduledController, env: Env): Promise<void> {
+    const now = new Date(controller.scheduledTime);
+    await backupTick(env, now, isLastTick(now));
   },
 } satisfies ExportedHandler<Env>;
 
