@@ -64,7 +64,7 @@ import type { HelpTopic } from "./help.js";
 import { SUGGEST_SCRIPT, suggestChips, type SuggestContext } from "./suggest.js";
 import { EMBED_SCRIPT } from "./embed.js";
 import { chartCard, type Row } from "./charts.js";
-import { payDrop, payOnly } from "./app.js";
+import { payDrop, payOnly, PLAY_URL, webOnly } from "./app.js";
 import { DOLLARS, PACK_CREDITS, planCovers, type Billing, type CheckoutKind, type PlanPrices, type SiteState, type Source } from "./billing.js";
 import type { SiteStats } from "./stats.js";
 
@@ -478,6 +478,7 @@ export function homePage(billingOn = false, festiveUntil: Date | null = null, ow
   <p class="price">${priceLine(billingOn, festiveUntil)}</p>
   ${signedIn ? `<p class="notice" style="margin:0 0 16px">✓ You're signed in${who ? ` as <b>${esc(who)}</b>` : ""}. ${owner ? "Your website is one tap away." : "Pick up where you left off."}</p>` : ""}
   <div class="sv-cta">${signedIn ? `<a class="btn sv-shine" href="/account">${owner ? "Go to my website" : "Go to my account"}</a>` : `<a class="btn sv-shine" href="/login">Sign in to get started</a>`}<a class="btn ghost" href="#plans">See plans</a></div>
+  ${webOnly(`<p class="sv-play"><a href="${PLAY_URL}" rel="noopener">Get it on Google Play</a> <span>Android app, US</span></p>`)}
   </div>
   ${heroStage()}
 </section>
@@ -2232,7 +2233,7 @@ export function faqPage(topics: HelpTopic[] = [], signedIn = false): string {
     ["How do customers contact me through the site?", "Your site shows your real phone and address with one-tap <strong>Call</strong> and <strong>Directions</strong> buttons. It's a business card, not a form — people reach you directly."],
     ["Do you track my visitors or use cookies?", "No trackers and no third-party cookies on your website. We keep simple, anonymous visit counts so you can see how many people the site reaches — no names, no IP addresses. See our <a href=\"/privacy\">Privacy Policy</a>."],
     ["Can I add photos or a menu?", "Yes. You can add photos, and restaurants and bakeries can upload a menu. Your style and the sections shown adapt to your type of business."],
-    ["Can I install it like an app?", "Yes — SiteVault installs as an app on your phone or computer from <a href=\"/\">sitevault.3pandalabs.com</a>, and an Android version is on the way."],
+    ["Can I install it like an app?", "Yes — SiteVault installs as an app on your phone or computer from <a href=\"/\">sitevault.3pandalabs.com</a>, and the Android app is on <a href=\"https://play.google.com/store/apps/details?id=com.threepandalabs.sitevault\">Google Play</a> (US)."],
     ["How do I get help, or take my site down?", "Email us anytime — see <a href=\"/contact\">Contact us</a>. To take a site offline, email from your business address with your web address and we'll confirm by phone first."],
   ];
   const billing = topics.filter((t) => t.faq);

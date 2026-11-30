@@ -36,6 +36,9 @@ export const HOME_CSS = `<style>
 .sv-hero .lead{margin-bottom:18px}
 .sv-cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px}
 .sv-cta .btn{padding:14px 24px;font-size:1.05rem}
+.sv-play{margin:14px 0 0;font-size:.95rem}
+.sv-play a{display:inline-flex;align-items:center;min-height:44px;font-weight:600;color:#7dd3fc}
+.sv-play span{color:#a1a1aa;margin-left:6px}
 .sv-shine{position:relative;overflow:hidden;box-shadow:0 10px 40px -10px rgba(56,189,248,.8)}
 .sv-shine::before{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.6),transparent);transform:skewX(-20deg);animation:sv-shine 3.5s ease-in-out infinite}
 @keyframes sv-shine{0%,60%{left:-60%}100%{left:130%}}

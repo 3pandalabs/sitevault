@@ -3,7 +3,7 @@
 // cookie) and that no payment option or link is ever sent to the app.
 import { beforeEach, describe, expect, it } from "vitest";
 import worker from "../src/index.js";
-import { APP_PAYMENTS_MESSAGE, APP_REFERRER, appSignal, isAppRequest, payDrop, payOnly, stripPayments } from "../src/app.js";
+import { APP_PAYMENTS_MESSAGE, APP_REFERRER, appSignal, isAppRequest, payDrop, payOnly, PLAY_URL, stripPayments, webOnly } from "../src/app.js";
 import { initialBilling, planPrices, type Billing, type BillingConfig } from "../src/billing.js";
 import { billingSection, donePage, homePage, type BillingView } from "../src/pages.js";
 import { parseContent, type Site } from "../src/site.js";
@@ -41,6 +41,14 @@ describe("stripPayments", () => {
   it("replaces marked blocks with one message (adjacent merged) and drops payDrop text", () => {
     const h = stripPayments(`<p>a</p>${payOnly("<form>x</form>")} ${payOnly("<b>y</b>")}${payDrop("<a>z</a>")}<p>b</p>`);
     expect(h).toBe(`<p>a</p><p class="hint" data-app-pay-note>${MSG}</p><p>b</p>`);
+  });
+  it("drops webOnly content (the Google Play link) in the app; the website keeps it", () => {
+    const home = homePage(true, null);
+    expect(home).toContain(PLAY_URL);
+    expect(home).toContain("Get it on Google Play");
+    const inApp = stripPayments(home);
+    expect(inApp).not.toContain("Get it on Google Play");
+    expect(stripPayments(`<p>a</p>${webOnly("<a>play</a>")}<p>b</p>`)).toBe("<p>a</p><p>b</p>");
   });
   it("backstop: removes unmarked billing forms and Stripe/siteOffer links", () => {
     const h = stripPayments(`<form method="post" action="/api/billing/checkout"><button>Pay</button></form><a href="https://checkout.stripe.com/x">pay</a><a href="https://advault.test/dashboard?siteOffer=a">ad</a>`);
