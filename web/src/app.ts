@@ -44,6 +44,16 @@ export function payDrop(s: string): string {
   return s ? `${DROP[0]}${s}${DROP[1]}` : "";
 }
 
+/** The live Google Play listing (published 2026-11-29, US). */
+export const PLAY_URL = `https://play.google.com/store/apps/details?id=${APP_PACKAGE}`;
+
+const WEB = ["<!--sv-web-->", "<!--/sv-web-->"] as const;
+
+/** Website-only content, e.g. "Get it on Google Play": removed in the app. Never nest. */
+export function webOnly(s: string): string {
+  return s ? `${WEB[0]}${s}${WEB[1]}` : "";
+}
+
 /** The request itself says it came from the app (sets the cookie). */
 export function appSignal(request: Request): boolean {
   const url = new URL(request.url);
@@ -65,6 +75,7 @@ const msgHtml = `<p class="hint" data-app-pay-note>${APP_PAYMENTS_MESSAGE.replac
 export function stripPayments(page: string): string {
   let out = page
     .replace(/<!--sv-pay-drop-->[\s\S]*?<!--\/sv-pay-drop-->/g, "")
+    .replace(/<!--sv-web-->[\s\S]*?<!--\/sv-web-->/g, "")
     .replace(/<!--sv-pay-->[\s\S]*?<!--\/sv-pay-->/g, NOTE)
     // Backstop: a payment form or link that missed its markers.
     .replace(/<form\b[^>]*action="[^"]*\/api\/billing\/[^"]*"[\s\S]*?<\/form>/g, NOTE)
