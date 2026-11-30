@@ -48,6 +48,8 @@ describe("stripPayments", () => {
     expect(home).toContain("Get it on Google Play");
     const inApp = stripPayments(home);
     expect(inApp).not.toContain("Get it on Google Play");
+    expect(home).toContain('aria-label="SiteVault on Google Play"');
+    expect(inApp).not.toContain(PLAY_URL);
     expect(stripPayments(`<p>a</p>${webOnly("<a>play</a>")}<p>b</p>`)).toBe("<p>a</p><p>b</p>");
   });
   it("backstop: removes unmarked billing forms and Stripe/siteOffer links", () => {
