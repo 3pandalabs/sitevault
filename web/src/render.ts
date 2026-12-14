@@ -12,7 +12,7 @@
 // alt text, visible focus, 4.5:1 contrast (every theme's primary is dark
 // enough for white text), and nothing that only works with a mouse.
 
-import { CATEGORIES, headline, insuranceAllowed, isMenuPdf, listingsAllowed, menuAllowed, reviewStats, scheduleAllowed, teamAllowed, type PolicyKind, type Site } from "./site.js";
+import { CATEGORIES, headline, socialLinksOf, insuranceAllowed, isMenuPdf, listingsAllowed, menuAllowed, reviewStats, scheduleAllowed, teamAllowed, type PolicyKind, type Site } from "./site.js";
 import { POLICY_KINDS, POLICY_META, policyBody, renderPolicyMarkup } from "./policies.js";
 import { asTemplate, isTemplate, TEMPLATE_FAMILY, themeFor, withBrandColor, type TemplateKey, type Theme } from "./templates.js";
 import { esc, jsonForScript, mapsHref, smsHref, telHref } from "./util.js";
@@ -370,6 +370,10 @@ video.ad{display:block;width:100%;max-height:70vh;border-radius:12px;background:
 .visit-note{text-align:center;color:var(--muted);font-weight:600;background:var(--band);border-radius:6px}
 footer{padding:28px 0 40px;color:var(--muted);font-size:.9rem;border-top:1px solid var(--line)}
 footer a{color:var(--muted)}
+.social{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.social a{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border:1px solid var(--line);border-radius:50%;background:var(--card);color:var(--ink)}
+.social a:hover{border-color:var(--ink)}
+.social svg{width:22px;height:22px;display:block}
 .legal{list-style:none;display:flex;flex-wrap:wrap;gap:4px 16px;margin:8px 0;padding:0}
 .legal span{color:var(--muted)}
 .policy{max-width:760px;margin:24px auto 8px}
@@ -472,6 +476,20 @@ const TEMPLATE_CSS: Record<TemplateKey, string> = {
   classic: EDITORIAL_CSS + CLASSIC_CSS,
 };
 
+const SOCIAL_ICONS = {
+  facebook: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>',
+  instagram: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.4" cy="6.6" r="1.2" fill="currentColor" stroke="none"/></svg>',
+} as const;
+
+/** The owner's Facebook / Instagram icon links for the footer (empty when neither is set). */
+function socialNav(site: Pick<Site, "facebookUrl" | "instagramUrl">): string {
+  const links = socialLinksOf(site);
+  if (!links.length) return "";
+  return `<nav class="social" aria-label="Social media">${links
+    .map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer nofollow" aria-label="${esc(l.label)} (opens in a new tab)" title="${esc(l.label)}">${SOCIAL_ICONS[l.kind]}</a>`)
+    .join("")}</nav>`;
+}
+
 /**
  * Footer links to the site's legal pages. The current page (if any) is shown as
  * plain text, not a link. Relative hrefs, so they stay on the customer host.
@@ -529,6 +547,7 @@ export function renderSite(site: Site, ctx: RenderContext): string {
     ...(site.serviceArea ? { areaServed: site.serviceArea } : {}),
     ...(hero ? { image: hero } : {}),
     url: ctx.siteUrl,
+    ...(socialLinksOf(site).length ? { sameAs: socialLinksOf(site).map((l) => l.url) } : {}),
   };
 
   const services = site.services.length
@@ -898,6 +917,7 @@ ${leadSections.quote}
   <div class="wrap">
     <p>&copy; ${new Date().getUTCFullYear()} ${esc(site.businessName)}.${realEstate ? " Equal Housing Opportunity." : ""}</p>
     ${legalNav()}
+    ${socialNav(site)}
     <p>Website by <a href="${esc(ctx.homeUrl)}">SiteVault</a> from 3PandaLabs.</p>
   </div>
 </footer>
@@ -980,6 +1000,7 @@ export function renderPolicyPage(site: Site, kind: PolicyKind, ctx: RenderContex
   <div class="wrap">
     <p>&copy; ${new Date().getUTCFullYear()} ${esc(site.businessName)}.</p>
     ${legalNav(kind)}
+    ${socialNav(site)}
     <p>Website by <a href="${esc(ctx.homeUrl)}">SiteVault</a> from 3PandaLabs.</p>
   </div>
 </footer>
@@ -1025,6 +1046,7 @@ ${body}
   <div class="wrap">
     <p>&copy; ${new Date().getUTCFullYear()} ${esc(site.businessName)}.</p>
     ${legalNav()}
+    ${socialNav(site)}
     <p>Website by <a href="${esc(ctx.homeUrl)}">SiteVault</a> from 3PandaLabs.</p>
   </div>
 </footer>
