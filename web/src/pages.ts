@@ -899,6 +899,8 @@ const FIELD_ORDER = [
   "address",
   "serviceArea",
   "locations",
+  "facebookUrl",
+  "instagramUrl",
   "tagline",
   "offer",
   "services",
@@ -1262,6 +1264,10 @@ ${draft ? `<input type="hidden" name="draft" value="${esc(draft.id)}">` : ""}
       <p class="hint" style="margin:10px 0 6px">One per line, as <strong>Name | Address | Phone</strong> (up to ${MAX_LOCATIONS}). Each gets its own Call and Directions in a "Locations" popup on your site.</p>
       <textarea id="locations" name="locations" aria-label="More locations, one per line: Name | Address | Phone" placeholder="Downtown | 123 Main St, Springfield | (555) 111-2222&#10;Westside | 456 Oak Ave, Springfield | (555) 333-4444">${v("locations", site ? locationsToText(site.locations ?? []) : "")}</textarea>${e("locations")}
     </details></div>
+  </div>
+  <div class="row">
+    <div class="field"><label for="facebookUrl">Your Facebook page <span class="hint">Optional. Shown as an icon at the bottom of your site. Paste the address or just the page name.</span></label><input type="text" id="facebookUrl" name="facebookUrl" maxlength="200" value="${v("facebookUrl", site?.facebookUrl ?? "")}" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="facebook.com/yourbusiness">${e("facebookUrl")}</div>
+    <div class="field"><label for="instagramUrl">Your Instagram <span class="hint">Optional. Shown as an icon at the bottom of your site. Your @handle or address.</span></label><input type="text" id="instagramUrl" name="instagramUrl" maxlength="200" value="${v("instagramUrl", site?.instagramUrl ?? "")}" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="@yourbusiness">${e("instagramUrl")}</div>
   </div>
 </fieldset>
 <fieldset><legend>What you offer</legend>
@@ -2106,7 +2112,7 @@ export function privacyPage(): string {
 <p>Last updated 27 November 2026. SiteVault is run by 3PandaLabs LLC, a New Jersey company. Contact: <a href="mailto:${CONTACT}">${CONTACT}</a>.</p>
 <h2>What we store</h2>
 <ul>
-  <li><strong>The details you enter</strong> (business name, phone, email, address, services, hours and text) and <strong>the photos you upload</strong>. These are published on your website, which is public. Photos are resized for the web.</li>
+  <li><strong>The details you enter</strong> (business name, phone, email, address, services, hours and text) and <strong>the photos you upload</strong>. These are published on your website, which is public. Photos are resized for the web. If you add links to your Facebook or Instagram page, your website shows them as small icon links in its footer. They are plain links: SiteVault does not embed anything from those services or load anything from them on your website, and visiting your website does not contact them unless a visitor taps the link.</li>
   <li><strong>Before &amp; after photos</strong>, if the business provides them (on its edit page, or from AdVault): pairs of photos of the business's own work, shown in a "Before &amp; after" section on its website and stored and resized like its other photos. The owner can remove them at any time on the edit page, which deletes them.</li>
   <li>If your site was made from <a href="https://advault.3pandalabs.com">AdVault</a>: your business name, offer, ad photos, any before &amp; after photos you added there and <strong>your video ad</strong>, which AdVault sends us when you launch the ad and choose to show it on your website (or when the website is made, if the ad is your own uploaded video).</li>
   <li><strong>Messages from our contact form</strong> (your name, email, subject and message, and your account ID if you're signed in): emailed to us, through AdVault and our email provider Resend, so we can reply. SiteVault keeps no copy, only a counter for your network address, for up to two hours, to stop abuse. Questions typed into the panda helper are matched to our written answers and not stored.</li>

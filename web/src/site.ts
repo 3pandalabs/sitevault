@@ -135,6 +135,10 @@ export type SiteContent = {
   team: TeamMember[];
   /** Frequently-asked questions (all categories). Empty = section not shown. */
   faq: FaqItem[];
+  /** Owner's Facebook page (https://www.facebook.com/...), see parseSocialLink. Absent/null = none. */
+  facebookUrl?: string | null;
+  /** Owner's Instagram profile (https://www.instagram.com/<handle>/). Absent/null = none. */
+  instagramUrl?: string | null;
 };
 
 /** The legal/policy pages every customer site carries (copy in policies.ts). */
@@ -482,6 +486,96 @@ const LINK_PATTERN = /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|org|io|co|info|b
 
 export type FieldErrors = Record<string, string>;
 
+// ---------------------------------------------------------------------------
+// Social links (Facebook / Instagram): the only links an owner can add to a
+// customer site besides the Google review link, and only on a host allowlist
+// (so the footer icons can never become a redirect to anywhere else).
+
+export type SocialKind = "facebook" | "instagram";
+export const MAX_SOCIAL_CHARS = 200;
+const SOCIAL_HOSTS: Record<SocialKind, readonly string[]> = {
+  facebook: ["facebook.com", "www.facebook.com", "m.facebook.com", "fb.com"],
+  instagram: ["instagram.com", "www.instagram.com"],
+};
+// Facebook endpoints that act (share, login, dialogs) rather than name a page.
+const FACEBOOK_NOT_PAGES = new Set(["sharer", "sharer.php", "share", "share.php", "dialog", "login", "login.php", "l.php", "plugins", "tr", "ads", "help", "policies", "privacy", "recover", "r.php", "logout.php"]);
+const INSTAGRAM_NOT_PROFILES = new Set(["p", "reel", "reels", "tv", "explore", "accounts", "stories", "direct", "about", "legal", "developer"]);
+
+function socialError(kind: SocialKind): string {
+  return kind === "facebook"
+    ? "Enter your Facebook page address, like facebook.com/yourbusiness, or just the page name."
+    : "Enter your Instagram handle, like @yourbusiness, or your instagram.com address.";
+}
+
+/**
+ * A Facebook or Instagram link typed by the owner: a full address, or just a
+ * page name / handle. Returns the normalised https URL, or null for empty.
+ * Host allowlist, https only (http is upgraded), no userinfo or port, safe path
+ * characters only, query and fragment dropped (except a numeric profile.php id).
+ */
+export function parseSocialLink(kind: SocialKind, raw: unknown): { ok: true; url: string | null } | { ok: false; error: string } {
+  const bad = { ok: false as const, error: socialError(kind) };
+  const s = typeof raw === "string" ? raw.trim() : "";
+  if (!s) return { ok: true, url: null };
+  if (s.length > MAX_SOCIAL_CHARS) return { ok: false, error: `Keep it under ${MAX_SOCIAL_CHARS} characters.` };
+  if (/[\s<>"'`\\]/.test(s)) return bad;
+
+  const hosts = SOCIAL_HOSTS[kind];
+  let rest = s;
+  let hostGiven = false;
+  if (/^https?:\/\//i.test(s)) {
+    rest = s.replace(/^https?:\/\//i, "");
+    hostGiven = true;
+  } else if (s.startsWith("//") || s.includes(":")) {
+    return bad; // javascript:, mailto:, protocol-relative, host:port
+  } else {
+    if (rest.startsWith("@")) rest = rest.slice(1);
+    const first = rest.split(/[/?#]/)[0]!.toLowerCase();
+    // "facebook.com/x" or "evil.com/x" carry a host; "john.smith" and "pages/Name/1" don't.
+    hostGiven = hosts.includes(first) || (first.includes(".") && /[/?#]/.test(rest));
+  }
+
+  let pathAndMore = rest;
+  if (hostGiven) {
+    const cut = rest.search(/[/?#]/);
+    const authority = cut === -1 ? rest : rest.slice(0, cut);
+    pathAndMore = cut === -1 ? "" : rest.slice(cut);
+    if (authority.includes("@") || authority.includes(":") || !hosts.includes(authority.toLowerCase())) return bad; // userinfo, port, other host
+  }
+
+  const q = pathAndMore.search(/[?#]/);
+  const pathPart = q === -1 ? pathAndMore : pathAndMore.slice(0, q);
+  const query = q !== -1 && pathAndMore[q] === "?" ? pathAndMore.slice(q + 1).split("#")[0]! : "";
+  const segments = pathPart.split("/").filter(Boolean);
+  if (!segments.length) return bad;
+  for (const seg of segments) {
+    if (seg === "." || seg === ".." || !/^(?:[A-Za-z0-9._-]|%[0-9A-Fa-f]{2})+$/.test(seg)) return bad;
+  }
+
+  if (kind === "instagram") {
+    const handle = segments[0]!;
+    if (segments.length > 1 || !/^[A-Za-z0-9._]{1,30}$/.test(handle) || INSTAGRAM_NOT_PROFILES.has(handle.toLowerCase())) return bad;
+    return { ok: true, url: `https://www.instagram.com/${handle}/` };
+  }
+  if (FACEBOOK_NOT_PAGES.has(segments[0]!.toLowerCase())) return bad;
+  let path = segments.join("/");
+  if (segments.length === 1 && segments[0]!.toLowerCase() === "profile.php") {
+    const id = /(?:^|&)id=(\d{1,20})(?:&|$)/.exec(query)?.[1];
+    if (!id) return bad;
+    path = `profile.php?id=${id}`;
+  }
+  const url = `https://www.facebook.com/${path}`;
+  return url.length > MAX_SOCIAL_CHARS ? { ok: false, error: `Keep it under ${MAX_SOCIAL_CHARS} characters.` } : { ok: true, url };
+}
+
+/** The social links a site shows, in footer order. Empty for older records. */
+export function socialLinksOf(site: Pick<SiteContent, "facebookUrl" | "instagramUrl">): { kind: SocialKind; label: string; url: string }[] {
+  return [
+    ...(site.facebookUrl ? [{ kind: "facebook" as const, label: "Facebook", url: site.facebookUrl }] : []),
+    ...(site.instagramUrl ? [{ kind: "instagram" as const, label: "Instagram", url: site.instagramUrl }] : []),
+  ];
+}
+
 /** Length and no-links rule for one free-text field; null when fine. */
 function fieldProblem(k: keyof typeof LIMITS, v: string): string | null {
   if (v.length > LIMITS[k]) return `Keep it under ${LIMITS[k]} characters.`;
@@ -709,6 +803,10 @@ export function parseContent(
   if (phone && (digits.length < 7 || digits.length > 15 || /[^\d\s()+.-]/.test(phone))) {
     errors.phone = "Enter a phone number, like (201) 555-0100.";
   }
+  const fb = parseSocialLink("facebook", fields.facebookUrl);
+  if (!fb.ok) errors.facebookUrl = fb.error;
+  const ig = parseSocialLink("instagram", fields.instagramUrl);
+  if (!ig.ok) errors.instagramUrl = ig.error;
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = "Enter a valid email.";
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
@@ -735,6 +833,8 @@ export function parseContent(
       insurance: insurance || null,
       team,
       faq,
+      facebookUrl: fb.ok ? fb.url : null,
+      instagramUrl: ig.ok ? ig.url : null,
     },
   };
 }
