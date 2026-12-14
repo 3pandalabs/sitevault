@@ -163,7 +163,9 @@ describe("customer site footer", () => {
 
   it("44px targets, visible focus and 4.5:1 icon colour on every category palette", () => {
     const html = renderSite(siteWith({ facebookUrl: "a" }), ctxR);
+    // Chip-less inline icons (BorrowVault-style), but the tap target stays 44px.
     expect(html).toMatch(/\.social a\{[^}]*width:44px;height:44px/);
+    expect(html).not.toMatch(/\.social a\{[^}]*border:/);
     expect(html).toContain("a:focus-visible");
     const lum = (hex: string) => {
       const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
@@ -172,8 +174,8 @@ describe("customer site footer", () => {
     const ratio = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
     for (const [key, cat] of Object.entries(CATEGORIES)) {
       const t = themeFor(key as never, cat.brand);
-      // Icon = ink on the card circle; the circle sits on the page background.
-      expect(ratio(t.ink, t.card), key).toBeGreaterThanOrEqual(4.5);
+      // Icon = muted on the footer (page) background; hover deepens to ink.
+      expect(ratio(t.muted, t.bg), key).toBeGreaterThanOrEqual(4.5);
       expect(ratio(t.ink, t.bg), key).toBeGreaterThanOrEqual(4.5);
     }
   });
