@@ -370,11 +370,14 @@ video.ad{display:block;width:100%;max-height:70vh;border-radius:12px;background:
 .visit-note{text-align:center;color:var(--muted);font-weight:600;background:var(--band);border-radius:6px}
 footer{padding:28px 0 40px;color:var(--muted);font-size:.9rem;border-top:1px solid var(--line)}
 footer a{color:var(--muted)}
-.social{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
-.social a{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border:1px solid var(--line);border-radius:50%;background:var(--card);color:var(--ink)}
-.social a:hover{border-color:var(--ink)}
-.social svg{width:22px;height:22px;display:block}
-.legal{list-style:none;display:flex;flex-wrap:wrap;gap:4px 16px;margin:8px 0;padding:0}
+footer .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 20px}
+footer .wrap>p{margin:0}
+footer .credit{flex-basis:100%}
+.social{display:flex;align-items:center;gap:6px;margin:0 -10px}
+.social a{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;color:var(--muted);border-radius:8px}
+.social a:hover{color:var(--ink)}
+.social svg{width:20px;height:20px;display:block}
+.legal{list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin:0;padding:0}
 .legal span{color:var(--muted)}
 .policy{max-width:760px;margin:24px auto 8px}
 .policy .updated{color:var(--muted);font-size:.9rem;margin:0 0 18px}
@@ -918,7 +921,7 @@ ${leadSections.quote}
     <p>&copy; ${new Date().getUTCFullYear()} ${esc(site.businessName)}.${realEstate ? " Equal Housing Opportunity." : ""}</p>
     ${legalNav()}
     ${socialNav(site)}
-    <p>Website by <a href="${esc(ctx.homeUrl)}">SiteVault</a> from 3PandaLabs.</p>
+    <p class="credit">Website by <a href="${esc(ctx.homeUrl)}">SiteVault</a> from 3PandaLabs.</p>
   </div>
 </footer>
 ${locationsPopup}
@@ -1001,7 +1004,7 @@ export function renderPolicyPage(site: Site, kind: PolicyKind, ctx: RenderContex
     <p>&copy; ${new Date().getUTCFullYear()} ${esc(site.businessName)}.</p>
     ${legalNav(kind)}
     ${socialNav(site)}
-    <p>Website by <a href="${esc(ctx.homeUrl)}">SiteVault</a> from 3PandaLabs.</p>
+    <p class="credit">Website by <a href="${esc(ctx.homeUrl)}">SiteVault</a> from 3PandaLabs.</p>
   </div>
 </footer>
 </body>
@@ -1047,7 +1050,7 @@ ${body}
     <p>&copy; ${new Date().getUTCFullYear()} ${esc(site.businessName)}.</p>
     ${legalNav()}
     ${socialNav(site)}
-    <p>Website by <a href="${esc(ctx.homeUrl)}">SiteVault</a> from 3PandaLabs.</p>
+    <p class="credit">Website by <a href="${esc(ctx.homeUrl)}">SiteVault</a> from 3PandaLabs.</p>
   </div>
 </footer>
 </body>
