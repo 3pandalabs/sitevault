@@ -245,6 +245,16 @@ SiteVault only:
   "Referral program" -> AdVault's `/referral-terms`. Privacy page lists the cookie.
 - Deploy order: advault-api + advault-web first. Tests: `test/referral.test.ts`.
 
+## Ambassador referral program (2026-12-23, `web/src/ambassador.ts`)
+
+Org-wide program (same data model and `/metrics` shape as evitevault #225, prepvault #23, taxvault #21): helpers share `?ref=CODE` links, 3PandaLabs pays per QUALIFIED customer, **the user gets nothing** (Play bans incentivised installs; never add a user reward). Separate from the older partner program above (`3pl_ref`, AdVault commissions), which is untouched.
+- Capture (`withAmbassador`, index.ts): main-host GET `?ref=` sets host-only cookies `sv_ref` (code, first wins, 30 days) and `sv_dev` (random device id), POSTs one click `{app:"sitevault",code}` to `counts.3pandalabs.com/ref/click` (server-side, not for bots), and adds `&referrer=ref%3DCODE` to the Play link in HTML for visitors carrying a code. Codes: A-Z0-9, 4-20.
+- D1 `STATS` migration `0002_ambassador.sql`: `ambassador_accounts` (one row per tagged account: code, signup_at, salted device/network hashes, flag_reason, activated_at, paid_at, refunded_at) and `ambassador_payments` (Stripe ids of the first payment, to match refunds). Apply with `npx wrangler d1 migrations apply sitevault-stats --remote` BEFORE deploying. Hash salt: optional secret `REF_HASH_SALT`, else `INTERNAL_TOKEN`.
+- Tag at sign-up only (`/signup` and the build form), never changes. activated_at = first website built; paid_at = first paid website published (Stripe `invoice.paid` / one-time plan payment on a live site; credits excluded). QUALIFIED = paid within 30 days of sign-up, not refunded or disputed within 14 days, and 14 days have passed, not flagged. `AMBASSADOR_POINTS = 10` (config; admin edits the real value). Flags: same device hash as an earlier tagged account; 4th+ sign-up for one code from one network /24 (/48) in 24 h.
+- `GET /metrics` gains `referrals[{code,signups,activated,qualified,flagged}]` (aggregates only).
+- Nudge: in-app only (`/account` banner for an unpublished website). No email nudges (CAN-SPAM would need a postal address).
+- AdVault-made sites (sign-up happens in AdVault) are not tagged here. Tests: `test/ambassador.test.ts` (real SQLite via node:sqlite). Privacy page: "Ambassador referral codes" paragraph.
+
 ## Android app (Google Play)
 
 Trusted Web Activity in `android/` (Bubblewrap), package
