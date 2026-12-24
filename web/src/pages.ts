@@ -1957,6 +1957,13 @@ export function accountPage(
   <p class="hint">Know a business that needs a website or video ads? Share your link. When they pay for SiteVault or AdVault, you earn 20% of what they pay us for their first 12 months. Your link and earnings are in AdVault (same sign-in).</p>
   <div class="buttons"><a class="btn ghost" href="/go/advault?to=${encodeURIComponent("/dashboard/refer")}">Get my referral link</a> <a class="btn ghost" href="${REFERRAL_TERMS_URL}">Program terms</a></div>
 </div>`;
+  // In-app nudge (no email): an owner whose website isn't published yet is
+  // pointed at the edit page, which handles publishing (and hides payment
+  // buttons inside the Android app).
+  const waiting = sites.find((s) => s.state === "unpublished");
+  const unpublishedNudge = waiting
+    ? `<p class="notice" role="status" id="publish-nudge">Your website isn't published yet. <a href="/edit/${esc(waiting.slug)}#edit">Open it to finish and publish</a>, so customers can find you.</p>`
+    : "";
   const STATE: Record<string, string> = { live: "Live", unpublished: "Not published yet", grace: "Payment overdue", paused: "Paused" };
   const claimForm = `<form method="post" action="/account/claim" class="notice" style="margin-top:28px">
   <p><strong>Made a website before accounts existed?</strong> Paste its private edit link to add it here.</p>
@@ -1998,6 +2005,7 @@ export function accountPage(
 ${opts.admin ? `<div class="buttons" style="margin:14px 0 26px"><a class="btn" href="/admin">Admin dashboard</a></div>` : ""}
 ${opts.claimed ? `<p class="notice ok" role="status">Added to your account.</p>` : ""}
 ${opts.pwChanged ? `<p class="notice ok" role="status">Your password has been changed.</p>` : ""}
+${unpublishedNudge}
 ${rows}
 ${footer}
 ${changePw}
@@ -2109,7 +2117,7 @@ export function privacyPage(): string {
     path: "/privacy",
     body: `<section class="prose">
 <h1>Privacy</h1>
-<p>Last updated 27 November 2026. SiteVault is run by 3PandaLabs LLC, a New Jersey company. Contact: <a href="mailto:${CONTACT}">${CONTACT}</a>.</p>
+<p>Last updated 23 December 2026. SiteVault is run by 3PandaLabs LLC, a New Jersey company. Contact: <a href="mailto:${CONTACT}">${CONTACT}</a>.</p>
 <h2>What we store</h2>
 <ul>
   <li><strong>The details you enter</strong> (business name, phone, email, address, services, hours and text) and <strong>the photos you upload</strong>. These are published on your website, which is public. Photos are resized for the web. If you add links to your Facebook or Instagram page, your website shows them as small icon links in its footer. They are plain links: SiteVault does not embed anything from those services or load anything from them on your website, and visiting your website does not contact them unless a visitor taps the link.</li>
@@ -2130,7 +2138,8 @@ export function privacyPage(): string {
 <h2>What we don't do</h2>
 <ul>
   <li>No advertising trackers or third-party analytics on SiteVault or on the websites it makes. Visit counts are kept by us (3PandaLabs), as described above.</li>
-  <li>Three cookies at most: a sign-in cookie on sitevault.3pandalabs.com, set only when you sign in, that keeps you signed in; only in our Android app, a cookie named <code>sv_app</code> that just says the page is open in the app (it holds no ID and ends when the browser session ends); and, only if you arrive through a partner&rsquo;s referral link (one with <code>?ref=</code>), a cookie named <code>3pl_ref</code> that holds that partner&rsquo;s code for 60 days and is shared with AdVault on 3pandalabs.com. The websites we make (on 3pandasite.com) never set or read cookies.</li>
+  <li>Five cookies at most (the two ambassador cookies are described under Ambassador referral codes, below): a sign-in cookie on sitevault.3pandalabs.com, set only when you sign in, that keeps you signed in; only in our Android app, a cookie named <code>sv_app</code> that just says the page is open in the app (it holds no ID and ends when the browser session ends); and, only if you arrive through a partner&rsquo;s referral link (one with <code>?ref=</code>), a cookie named <code>3pl_ref</code> that holds that partner&rsquo;s code for 60 days and is shared with AdVault on 3pandalabs.com. The websites we make (on 3pandasite.com) never set or read cookies.</li>
+  <li><strong>Ambassador referral codes.</strong> If you arrive through a helper&rsquo;s personal link (one with <code>?ref=</code>), we save that code in a cookie named <code>sv_ref</code> on sitevault.3pandalabs.com for 30 days (the first code wins), together with a random device cookie named <code>sv_dev</code> that holds no personal information, and we add the code to our Google Play link so the app can see it. We count the click anonymously, without your IP address. If you then create an account, we note the code on it once and keep only salted, one-way hashes of that device cookie and of your network (the first part of your IP address, never the address itself) to catch fake sign-ups, plus when you built a website and whether it was paid for and not refunded. 3PandaLabs pays the helper only if you become a paying customer; the helper sees only totals per code, never who you are, and you get no reward or discount for using a code. If you never use a link with a code, none of this is stored.</li>
   <li><strong>Referral program.</strong> If you create an account within those 60 days, we note on your account which partner referred you and when, and the partner earns a commission on what you pay us. The partner sees only totals, never your name or email. Clicks on a referral link are counted as daily totals, with no IP address. If you are a partner, your code, commissions and PayPal or Wise payout email are kept by AdVault. See the <a href="${REFERRAL_TERMS_URL}">referral program terms</a>.</li>
   <li>We don't sell or share your details. They're shown on your website because you asked us to publish them.</li>
 </ul>

@@ -46,6 +46,23 @@
 // D1 STATS (optional): aggregate visit counters, see stats.ts. Writes go
 // through ctx.waitUntil so a stats failure never slows or breaks a page.
 
+import {
+  APP_ID as AMB_APP_ID,
+  CLICK_URL as AMB_CLICK_URL,
+  ambassadorClickCode,
+  cleanRefCode,
+  ambassadorCodeFromCookies,
+  ambassadorCookiesToSet,
+  deviceIdFromCookies,
+  markActivated,
+  markPaid,
+  markRefunded,
+  playLinksWithReferrer,
+  randomDeviceId,
+  recordSignup,
+  referralMetrics,
+  refundRefs,
+} from "./ambassador.js";
 import { refClickCode, refCookieToSet, refFromCookies, referralPaymentFromStripe } from "./referral.js";
 import { photoUrl, renderHold, renderPolicyPage, renderSite, renderSubPage, reviewResultPage, type RenderContext } from "./render.js";
 import { ASSET_LINKS, PWA_ICONS, PWA_MANIFEST, SERVICE_WORKER, pngBytes } from "./pwa.js";
@@ -116,7 +133,7 @@ import {
   type CheckoutKind,
   type PriceIds,
 } from "./billing.js";
-import { APP_COOKIE_SET, APP_PAYMENTS_MESSAGE, appModePage, appSignal, isAppRequest } from "./app.js";
+import { APP_COOKIE_SET, PLAY_URL, APP_PAYMENTS_MESSAGE, appModePage, appSignal, isAppRequest } from "./app.js";
 import { cancelSubscription, createCheckoutSession, createPortalSession, retrieveCheckoutSession, verifyStripeSignature } from "./stripe.js";
 import { TAP_KINDS, classifySource, hitFor, isBot, isPrefetch, readStats, recordHit, tapSource, type TapKind } from "./stats.js";
 import {
@@ -205,6 +222,8 @@ export interface Env {
   /** Customer-site domain, e.g. "3panda.site". Unset until the domain is bought. */
   SITES_DOMAIN?: string;
   METRICS_TOKEN?: string;
+  /** Optional secret salt for the ambassador device/network hashes (falls back to INTERNAL_TOKEN). */
+  REF_HASH_SALT?: string;
   ADMIN_TOKEN?: string;
   /** Secret (wrangler secret put): comma-separated owner emails that publish websites free (3PandaLabs admins). */
   ADMIN_EMAILS?: string;
@@ -244,7 +263,7 @@ const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    return httpsRedirect(request, env) ?? withHsts(request, env, withReferral(request, env, ctx, await withAppMode(request, env, await handle(request, env, ctx))));
+    return httpsRedirect(request, env) ?? withHsts(request, env, await withAmbassador(request, env, ctx, withReferral(request, env, ctx, await withAppMode(request, env, await handle(request, env, ctx)))));
   },
   /** Daily backup (backup.ts): BACKUP_CRON fires every 5 minutes 03:00-04:55 UTC; each tick does a bounded chunk. */
   async scheduled(controller: ScheduledController, env: Env): Promise<void> {
@@ -270,6 +289,61 @@ function withReferral(request: Request, env: Env, ctx: ExecutionContext, res: Re
   const headers = new Headers(res.headers);
   headers.append("set-cookie", set);
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
+/**
+ * Ambassador referral program (ambassador.ts), main host only, never embed
+ * mode: a GET with ?ref=CODE sets the first-party sv_ref cookie (first code
+ * wins, 30 days) and a random sv_dev device cookie, and counts one anonymous
+ * click at counts.3pandalabs.com/ref/click. HTML pages for a visitor who
+ * carries a code get referrer=ref%3DCODE on the Google Play link.
+ */
+async function withAmbassador(request: Request, env: Env, ctx: ExecutionContext, res: Response): Promise<Response> {
+  const url = new URL(request.url);
+  if ((request.method !== "GET" && request.method !== "HEAD") || url.hostname !== new URL(env.PUBLIC_ORIGIN).hostname || isEmbedRequest(url)) return res;
+  const cookies = request.headers.get("cookie");
+  const set = ambassadorCookiesToSet(url, cookies, randomDeviceId);
+  if (set.length > 0 && request.method === "GET" && !isBot(request.headers.get("user-agent"))) {
+    const code = ambassadorClickCode(url, cookies);
+    if (code) ctx.waitUntil(sendAmbassadorClick(code));
+  }
+  const code = ambassadorCodeFromCookies(cookies) ?? (set.length > 0 ? cleanRefCode(url.searchParams.get("ref")) : null);
+  const isHtml = (res.headers.get("content-type") ?? "").startsWith("text/html");
+  if (set.length === 0 && !(code && isHtml)) return res;
+  const headers = new Headers(res.headers);
+  for (const c of set) headers.append("set-cookie", c);
+  let body: BodyInit | null = res.body;
+  if (code && isHtml && res.body && request.method !== "HEAD") {
+    body = playLinksWithReferrer(await res.text(), PLAY_URL, code);
+    headers.delete("content-length");
+  }
+  return new Response(body, { status: res.status, statusText: res.statusText, headers });
+}
+
+/** One anonymous click beacon (text/plain, like the apps' browser beacons). Never throws. */
+async function sendAmbassadorClick(code: string): Promise<void> {
+  try {
+    await fetch(AMB_CLICK_URL, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify({ app: AMB_APP_ID, code }) });
+  } catch {
+    /* counting must never break a page */
+  }
+}
+
+/** Secret-or-token salt for the device/network hashes. */
+const ambSalt = (env: Env): string => env.REF_HASH_SALT ?? env.INTERNAL_TOKEN ?? "";
+
+/** Tag a just-created account with the visitor's ambassador code (once, at sign-up only). */
+function tagAmbassador(env: Env, ctx: ExecutionContext | undefined, request: Request, accountId: string): void {
+  const code = ambassadorCodeFromCookies(request.headers.get("cookie"));
+  if (!code || !env.STATS) return;
+  const job = recordSignup(env.STATS, ambSalt(env), {
+    accountId,
+    code,
+    deviceId: deviceIdFromCookies(request.headers.get("cookie")),
+    ip: request.headers.get("cf-connecting-ip"),
+    now: Date.now(),
+  });
+  if (ctx) ctx.waitUntil(job);
 }
 
 /** Embed mode (AdVault's frame) is left exactly as it was: no app-mode rewriting there. */
@@ -1832,6 +1906,14 @@ async function stripeWebhook(request: Request, env: Env, ctx?: ExecutionContext)
   } catch {
     return json({ error: "bad_json" }, 400);
   }
+  // Ambassador program: a refund or dispute on an ambassador-referred customer's
+  // first payment (matched by Stripe ids we kept) cancels that referral.
+  const refunds = refundRefs(evt);
+  if (refunds.length > 0 && env.STATS) {
+    const job = markRefunded(env.STATS, refunds, Date.now());
+    if (ctx) ctx.waitUntil(job);
+    else await job;
+  }
   const ev = eventFromStripe(evt);
   if (!ev) return json({ ok: true, ignored: true });
   const evtId = typeof evt.id === "string" ? evt.id : "";
@@ -1850,6 +1932,13 @@ async function stripeWebhook(request: Request, env: Env, ctx?: ExecutionContext)
   // commissions) earns a referrer commission on this payment if the owner was
   // referred. Only linked accounts; idempotent on the event id over there.
   const pay = referralPaymentFromStripe(evt);
+  // Ambassador program: the first paid website published (a plan payment on a
+  // site that is live now; credit top-ups are not a website payment).
+  if (pay && site.ownerId && env.STATS && !(ev.type === "checkout_completed" && ev.kind === "credits") && siteState({ billing }, billingConfig(env), new Date()) === "live") {
+    const job = markPaid(env.STATS, site.ownerId, pay.stripeRefs, Date.now());
+    if (ctx) ctx.waitUntil(job);
+    else await job;
+  }
   if (pay && site.ownerId) {
     const owner = await loadAccount(env.SITES, site.ownerId);
     if (owner?.advaultUserId) {
@@ -2336,6 +2425,7 @@ async function authSubmit(request: Request, env: Env, ctx: ExecutionContext, kin
   const made = await signUpShared(env.SITES, advaultApi(env), email, password, refFromCookies(request.headers.get("cookie")));
   if (made === "exists") return again("This email already has a 3PandaLabs account (SiteVault or AdVault). Sign in instead.", 409);
   console.log("account_created", { id: made.id });
+  tagAmbassador(env, ctx, request, made.id);
   return redirectTo(env, next, sessionCookie(await startSession(env.SITES, made.id)));
 }
 
@@ -3172,10 +3262,12 @@ async function createSite(request: Request, env: Env, ctx: ExecutionContext): Pr
     if (made === "exists") return rejected(request, env, mode, { acct_email: "This email already has a 3PandaLabs account (SiteVault or AdVault). Sign in first, then build your website." }, safeFields, 409);
     owner = made;
     console.log("account_created", { id: made.id });
+    tagAmbassador(env, ctx, request, made.id);
   }
   const { slug, editUrl, key, pending } = await insertSite(env, parsed.value, files, "web", form.video, address, false, owner.id, isAdminEmail(env, owner.email), isAdminEmail(env, owner.email), pairs.ok ? pairs.pairs : [], form.menu, form.schedule, listingPick.ok ? listingPick.items : []);
   await addSiteToAccount(env.SITES, owner, slug);
   reportSitevaultUse(env, ctx, owner);
+  if (env.STATS) ctx.waitUntil(markActivated(env.STATS, owner.id, Date.now()));
   const sessionCookieFor = signedIn ? null : await startSession(env.SITES, owner.id);
   // BILLING on: the site waits for payment; the done page offers Publish.
   const publish = pending ? { slug, key, prices: planPrices("web", festiveOpen(billingConfig(env), new Date())) } : undefined;
@@ -3440,6 +3532,8 @@ async function metrics(request: Request, env: Env): Promise<Response> {
     traffic: null,
     process: null,
     database: null,
+    // Ambassador referral program (ambassador.ts): per code, counts only.
+    referrals: await referralMetrics(env.STATS, Date.now()),
   });
 }
 
