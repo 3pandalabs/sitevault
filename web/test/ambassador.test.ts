@@ -15,6 +15,7 @@ const { DatabaseSync } = require_("node:sqlite") as { DatabaseSync: new (p: stri
 function sqliteD1() {
   const db = new DatabaseSync(":memory:");
   db.exec(readFileSync(new URL("../migrations/0002_ambassador.sql", import.meta.url), "utf8"));
+  db.exec(readFileSync(new URL("../migrations/0003_ambassador_actions.sql", import.meta.url), "utf8"));
   const d1 = {
     db,
     prepare(sql: string) {
@@ -179,16 +180,16 @@ describe("D1 flow (real SQLite)", () => {
     await A.markRefunded(db, ["pi_1"], t0 + 40 * DAY); // too late to cancel
 
     let m = await A.referralMetrics(db, t0 + 10 * DAY); // payment is under 14 days old
-    expect(m).toEqual([{ code: "HELPER1", signups: 5, activated: 2, qualified: 0, flagged: 2 }]);
+    expect(m).toMatchObject([{ code: "HELPER1", signups: 5, activated: 2, qualified: 0, flagged: 2 }]);
     m = await A.referralMetrics(db, t0 + 17 * DAY);
-    expect(m).toEqual([{ code: "HELPER1", signups: 5, activated: 2, qualified: 1, flagged: 2 }]);
-    expect(Object.keys(m[0]!).sort()).toEqual(["activated", "code", "flagged", "qualified", "signups"]);
+    expect(m).toMatchObject([{ code: "HELPER1", signups: 5, activated: 2, qualified: 1, flagged: 2 }]);
+    expect(Object.keys(m[0]!).sort()).toEqual(["actions", "activated", "code", "flagged", "qualified", "signups"]);
   });
   it("a payment after 30 days of sign-up does not qualify", async () => {
     const db = sqliteD1() as unknown as D1Database;
     await A.recordSignup(db, "s", { accountId: "b1", code: "LATE1", deviceId: null, ip: null, now: 0 });
     await A.markPaid(db, "b1", [], 31 * DAY);
-    expect(await A.referralMetrics(db, 100 * DAY)).toEqual([{ code: "LATE1", signups: 1, activated: 1, qualified: 0, flagged: 0 }]);
+    expect(await A.referralMetrics(db, 100 * DAY)).toMatchObject([{ code: "LATE1", signups: 1, activated: 1, qualified: 0, flagged: 0 }]);
   });
   it("fails open with no database or a broken one", async () => {
     await expect(A.recordSignup(undefined, "s", { accountId: "x", code: "ABCD", deviceId: null, ip: null, now: 0 })).resolves.toBeUndefined();
@@ -207,7 +208,7 @@ const PLAY = "https://play.google.com/store/apps/details?id=com.threepandalabs.s
 let env: Record<string, unknown>;
 let d1: ReturnType<typeof sqliteD1>;
 let pending: Promise<unknown>[];
-let fetched: { url: string; body: string }[];
+let fetched: { url: string; body: string; origin: string | null }[];
 const ctx = () => ({ waitUntil: (p: Promise<unknown>) => void pending.push(p), passThroughOnException() {} }) as unknown as ExecutionContext;
 async function call(url: string, init: RequestInit = {}) {
   const res = await worker.fetch(new Request(url, init) as never, env as never, ctx());
@@ -223,7 +224,7 @@ beforeEach(() => {
   env = { SITES: memoryKv(), PHOTOS: { async put() {}, async head() { return null; }, async get() { return null; }, async delete() {} }, STATS: d1, PUBLIC_ORIGIN: ORIGIN, INTERNAL_TOKEN: "tok", METRICS_TOKEN: "mt", ADVAULT_API_URL: ADV, BILLING: "off", STRIPE_WEBHOOK_SECRET: WHSEC, SITES_DOMAIN: "3pandasite.test" };
   vi.stubGlobal("fetch", async (url: string | URL | Request, init?: RequestInit) => {
     const u = String(url instanceof Request ? url.url : url);
-    fetched.push({ url: u, body: String(init?.body ?? "") });
+    fetched.push({ url: u, body: String(init?.body ?? ""), origin: new Headers(init?.headers).get("origin") });
     return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
   });
 });
@@ -237,6 +238,7 @@ describe("worker: capture, click, Play link", () => {
     expect(cookies.some((c) => /^sv_dev=[a-f0-9]{32};/.test(c))).toBe(true);
     const click = fetched.find((f) => f.url === "https://counts.3pandalabs.com/ref/click");
     expect(JSON.parse(click!.body)).toEqual({ app: "sitevault", code: "HELPER1" });
+    expect(click!.origin).toBe("https://sitevault.3pandalabs.com");
     expect(await res.text()).toContain(`${PLAY}&amp;referrer=ref%3DHELPER1`);
     // next page with the cookie: no new cookie, no new click, Play link still tagged
     fetched = [];
@@ -271,7 +273,7 @@ describe("worker: sign-up tag, metrics, privacy", () => {
     const body = (await res.json()) as Record<string, unknown>;
     expect(body.app).toBe("sitevault");
     expect(body.counts).toBeTruthy();
-    expect(body.referrals).toEqual([{ code: "HELPER1", signups: 2, activated: 0, qualified: 0, flagged: 1 }]);
+    expect(body.referrals).toMatchObject([{ code: "HELPER1", signups: 2, activated: 0, qualified: 0, flagged: 1 }]);
     expect(JSON.stringify(body)).not.toContain("example.test");
   });
   it("/metrics keeps its shape with no referrals, and still needs the token", async () => {
@@ -333,5 +335,72 @@ describe("worker: first paid website", () => {
     expect(row().paid_at).toBe(first.paid_at);
     const refs = (d1.db.prepare("SELECT ref FROM ambassador_payments ORDER BY ref").all() as { ref: string }[]).map((r) => r.ref);
     expect(refs).toEqual(["in_first", "pi_in_first"]);
+  });
+});
+
+describe("ambassador actions", () => {
+  const db = () => d1 as unknown as D1Database;
+  const metrics = async () => {
+    const res = await call(`${ORIGIN}/metrics`, { headers: { authorization: "Bearer mt" } });
+    return (await res.json()) as { referrals: A.ReferralRow[]; program: { points: Record<string, number> } };
+  };
+  it("counts distinct tagged accounts per code, set once, flagged excluded, no PII", async () => {
+    const now = Date.now();
+    await A.recordSignup(db(), "tok", { accountId: "a1", code: "HELPER1", deviceId: "d".repeat(32), ip: "1.2.3.4", now: now - 5 * DAY });
+    await A.recordSignup(db(), "tok", { accountId: "a2", code: "HELPER1", deviceId: null, ip: null, now: now - 5 * DAY });
+    await A.recordSignup(db(), "tok", { accountId: "a3", code: "HELPER1", deviceId: "d".repeat(32), ip: null, now: now - 5 * DAY }); // same device: flagged
+    for (const id of ["a1", "a2", "a3", "untagged"]) {
+      await A.markSitePublished(db(), id, now - 4 * DAY);
+      await A.markSitePublished(db(), id, now - 3 * DAY); // repeat
+      await A.markDomainConnected(db(), id, now - 3 * DAY);
+      await A.markDomainConnected(db(), id, now - 2 * DAY);
+    }
+    const first = d1.db.prepare("SELECT site_published_at AS s FROM ambassador_accounts WHERE account_id = 'a1'").get() as { s: number };
+    expect(first.s).toBe(now - 4 * DAY); // set once
+    // renewal needs a first payment and no refund
+    await A.markRenewed(db(), "a1", now - DAY); // no payment yet: ignored
+    await A.markPaid(db(), "a1", ["in_1"], now - 4 * DAY);
+    await A.markPaid(db(), "a2", ["in_2"], now - 4 * DAY);
+    await A.markRefunded(db(), ["in_2"], now - 3 * DAY);
+    await A.markRenewed(db(), "a1", now - DAY);
+    await A.markRenewed(db(), "a1", now);
+    await A.markRenewed(db(), "a2", now - DAY); // refunded: ignored
+    const m = await metrics();
+    expect(m.referrals).toHaveLength(1);
+    const r = m.referrals[0]!;
+    expect(r).toMatchObject({ code: "HELPER1", signups: 3, flagged: 1, actions: { site_published: 2, domain_connected: 2, renewed_second_month: 1 } });
+    expect(Object.keys(r).sort()).toEqual(["actions", "activated", "code", "flagged", "qualified", "signups"]);
+    expect(Object.keys(r.actions).sort()).toEqual(["domain_connected", "renewed_second_month", "site_published"]);
+    expect(JSON.stringify(m)).not.toMatch(/a1|a2|a3|d{32}|1\.2\.3/);
+    expect(m.program.points).toEqual({ qualified: 10, site_published: 3, domain_connected: 3, renewed_second_month: 5 });
+  });
+  it("is a no-op for untagged accounts and with no database", async () => {
+    await A.markSitePublished(db(), "nobody", Date.now());
+    expect((d1.db.prepare("SELECT COUNT(*) AS n FROM ambassador_accounts").get() as { n: number }).n).toBe(0);
+    await expect(A.markRenewed(undefined, "x", 1)).resolves.toBeUndefined();
+    await expect(A.markDomainConnected(undefined, "x", 1)).resolves.toBeUndefined();
+  });
+  it("a subscription_cycle invoice marks the renewal once; the first invoice does not", async () => {
+    const form = new FormData();
+    for (const [k, v] of Object.entries({ businessName: "Green Lawns", category: "landscaping", phone: "(555) 201-0000", city: "Edison", ownerAdvaultUserId: "11111111-2222-3333-4444-555555555555", ownerEmail: "owner@lawns.test" })) form.set(k, v);
+    const made = await call(`${ORIGIN}/api/internal/sites`, { method: "POST", headers: { authorization: "Bearer tok" }, body: form });
+    const { slug } = (await made.json()) as { slug: string };
+    const accountId = (await (env.SITES as ReturnType<typeof memoryKv>).get("acctadv:11111111-2222-3333-4444-555555555555")) as string;
+    await A.recordSignup(db(), "tok", { accountId, code: "HELPER1", deviceId: null, ip: null, now: Date.now() - DAY });
+    const send = async (id: string, inv: string, reason: string) => {
+      const payload = JSON.stringify({ id, type: "invoice.paid", data: { object: { id: inv, billing_reason: reason, amount_paid: 4900, currency: "usd", payment_intent: `pi_${inv}`, parent: { subscription_details: { metadata: { app: "sitevault", slug, plan: "pro" }, subscription: "sub_1" } }, lines: { data: [] } } } });
+      const t = Math.floor(Date.now() / 1000);
+      const sig = `t=${t},v1=${createHmac("sha256", WHSEC).update(`${t}.${payload}`).digest("hex")}`;
+      return call(`${ORIGIN}/webhooks/stripe`, { method: "POST", body: payload, headers: { "stripe-signature": sig } });
+    };
+    const row = () => d1.db.prepare("SELECT site_published_at AS s, renewed_at AS r FROM ambassador_accounts").get() as { s: number | null; r: number | null };
+    await send("evt_c1", "in_a", "subscription_create");
+    expect(row().s).toBeGreaterThan(0);
+    expect(row().r).toBeNull();
+    await send("evt_c2", "in_b", "subscription_cycle");
+    const r1 = row().r;
+    expect(r1).toBeGreaterThan(0);
+    await send("evt_c3", "in_c", "subscription_cycle");
+    expect(row().r).toBe(r1);
   });
 });

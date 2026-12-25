@@ -28,6 +28,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Points one qualified customer earns the ambassador. Config only: the admin can edit it later. */
 export const AMBASSADOR_POINTS = 10;
+/** Suggested points per action (config only; the admin tab edits the real values). */
+export const ACTION_POINTS = { site_published: 3, domain_connected: 3, renewed_second_month: 5 } as const;
 export const REF_KEEP_DAYS = 30;
 /** Paid within this many days of sign-up. */
 export const QUALIFY_DAYS = 30;
@@ -238,8 +240,8 @@ export async function markPaid(db: Db | undefined, accountId: string, refs: stri
   if (!db) return;
   try {
     const res = await db
-      .prepare("UPDATE ambassador_accounts SET paid_at = ?, activated_at = COALESCE(activated_at, ?) WHERE account_id = ? AND paid_at IS NULL")
-      .bind(now, now, accountId)
+      .prepare("UPDATE ambassador_accounts SET paid_at = ?, activated_at = COALESCE(activated_at, ?), site_published_at = COALESCE(site_published_at, ?) WHERE account_id = ? AND paid_at IS NULL")
+      .bind(now, now, now, accountId)
       .run();
     // Only the first payment (the one that can qualify) needs its refs kept.
     if (res && (res as { meta?: { changes?: number } }).meta?.changes === 0) return;
@@ -268,7 +270,42 @@ export async function markRefunded(db: Db | undefined, refs: string[], now: numb
   }
 }
 
-export type ReferralRow = { code: string; signups: number; activated: number; qualified: number; flagged: number };
+/** Distinct tagged accounts (flagged excluded) that did each action, all-time. */
+export type ActionCounts = { site_published: number; domain_connected: number; renewed_second_month: number };
+export type ReferralRow = { code: string; signups: number; activated: number; qualified: number; flagged: number; actions: ActionCounts };
+
+/** An owner's first website live (set once). No-op for an untagged account. */
+export async function markSitePublished(db: Db | undefined, accountId: string, now: number): Promise<void> {
+  if (!db) return;
+  try {
+    await db.prepare("UPDATE ambassador_accounts SET site_published_at = ? WHERE account_id = ? AND site_published_at IS NULL").bind(now, accountId).run();
+  } catch (err) {
+    console.warn("ambassador site_published failed", String(err));
+  }
+}
+
+/** First custom domain connected and verified (set once). SiteVault has no custom domains yet: call this when it ships. */
+export async function markDomainConnected(db: Db | undefined, accountId: string, now: number): Promise<void> {
+  if (!db) return;
+  try {
+    await db.prepare("UPDATE ambassador_accounts SET domain_connected_at = ? WHERE account_id = ? AND domain_connected_at IS NULL").bind(now, accountId).run();
+  } catch (err) {
+    console.warn("ambassador domain_connected failed", String(err));
+  }
+}
+
+/** Second paid period (a subscription_cycle invoice after the first payment), set once; never on a refunded/disputed account. */
+export async function markRenewed(db: Db | undefined, accountId: string, now: number): Promise<void> {
+  if (!db) return;
+  try {
+    await db
+      .prepare("UPDATE ambassador_accounts SET renewed_at = ? WHERE account_id = ? AND renewed_at IS NULL AND paid_at IS NOT NULL AND refunded_at IS NULL")
+      .bind(now, accountId)
+      .run();
+  } catch (err) {
+    console.warn("ambassador renewed failed", String(err));
+  }
+}
 
 /** Shapes raw rows into the /metrics form: numbers coerced, sorted by code. Aggregates only. */
 export function shapeReferralRows(rows: Array<Record<string, unknown>>): ReferralRow[] {
@@ -279,6 +316,11 @@ export function shapeReferralRows(rows: Array<Record<string, unknown>>): Referra
       activated: Number(r.activated) || 0,
       qualified: Number(r.qualified) || 0,
       flagged: Number(r.flagged) || 0,
+      actions: {
+        site_published: Number(r.site_published) || 0,
+        domain_connected: Number(r.domain_connected) || 0,
+        renewed_second_month: Number(r.renewed_second_month) || 0,
+      },
     }))
     .sort((a, b) => a.code.localeCompare(b.code));
 }
@@ -294,7 +336,10 @@ export async function referralMetrics(db: Db | undefined, now: number): Promise<
            SUM(CASE WHEN flag_reason IS NULL AND activated_at IS NOT NULL THEN 1 ELSE 0 END) AS activated,
            SUM(CASE WHEN flag_reason IS NULL AND paid_at IS NOT NULL AND paid_at >= signup_at AND paid_at - signup_at <= ?1
                      AND refunded_at IS NULL AND ?2 - paid_at >= ?3 THEN 1 ELSE 0 END) AS qualified,
-           SUM(CASE WHEN flag_reason IS NOT NULL THEN 1 ELSE 0 END) AS flagged
+           SUM(CASE WHEN flag_reason IS NOT NULL THEN 1 ELSE 0 END) AS flagged,
+           SUM(CASE WHEN flag_reason IS NULL AND site_published_at IS NOT NULL THEN 1 ELSE 0 END) AS site_published,
+           SUM(CASE WHEN flag_reason IS NULL AND domain_connected_at IS NOT NULL THEN 1 ELSE 0 END) AS domain_connected,
+           SUM(CASE WHEN flag_reason IS NULL AND renewed_at IS NOT NULL THEN 1 ELSE 0 END) AS renewed_second_month
          FROM ambassador_accounts GROUP BY ref_code`,
       )
       .bind(QUALIFY_DAYS * DAY_MS, now, REFUND_WINDOW_DAYS * DAY_MS)

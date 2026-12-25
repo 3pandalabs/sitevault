@@ -54,8 +54,12 @@ import {
   ambassadorCodeFromCookies,
   ambassadorCookiesToSet,
   deviceIdFromCookies,
+  ACTION_POINTS,
+  AMBASSADOR_POINTS,
   markActivated,
   markPaid,
+  markRenewed,
+  markSitePublished,
   markRefunded,
   playLinksWithReferrer,
   randomDeviceId,
@@ -320,10 +324,13 @@ async function withAmbassador(request: Request, env: Env, ctx: ExecutionContext,
   return new Response(body, { status: res.status, statusText: res.statusText, headers });
 }
 
+/** The counter only accepts clicks that name a site origin; a server-side fetch sends none, so set it. */
+const AMB_SITE_ORIGIN = "https://sitevault.3pandalabs.com";
+
 /** One anonymous click beacon (text/plain, like the apps' browser beacons). Never throws. */
 async function sendAmbassadorClick(code: string): Promise<void> {
   try {
-    await fetch(AMB_CLICK_URL, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify({ app: AMB_APP_ID, code }) });
+    await fetch(AMB_CLICK_URL, { method: "POST", headers: { "content-type": "text/plain", origin: AMB_SITE_ORIGIN }, body: JSON.stringify({ app: AMB_APP_ID, code }) });
   } catch {
     /* counting must never break a page */
   }
@@ -1939,6 +1946,12 @@ async function stripeWebhook(request: Request, env: Env, ctx?: ExecutionContext)
     if (ctx) ctx.waitUntil(job);
     else await job;
   }
+  // Ambassador action: a renewal invoice (Stripe subscription_cycle) after the first payment.
+  if (site.ownerId && env.STATS && evt.type === "invoice.paid" && invoiceBillingReason(evt) === "subscription_cycle") {
+    const job = markRenewed(env.STATS, site.ownerId, Date.now());
+    if (ctx) ctx.waitUntil(job);
+    else await job;
+  }
   if (pay && site.ownerId) {
     const owner = await loadAccount(env.SITES, site.ownerId);
     if (owner?.advaultUserId) {
@@ -1956,6 +1969,11 @@ async function stripeWebhook(request: Request, env: Env, ctx?: ExecutionContext)
     }
   }
   return json({ ok: true });
+}
+
+function invoiceBillingReason(evt: unknown): string | null {
+  const o = (evt as { data?: { object?: { billing_reason?: unknown } } })?.data?.object;
+  return typeof o?.billing_reason === "string" ? o.billing_reason : null;
 }
 
 /**
@@ -3268,6 +3286,8 @@ async function createSite(request: Request, env: Env, ctx: ExecutionContext): Pr
   await addSiteToAccount(env.SITES, owner, slug);
   reportSitevaultUse(env, ctx, owner);
   if (env.STATS) ctx.waitUntil(markActivated(env.STATS, owner.id, Date.now()));
+  // Live now unless the site waits for payment (markPaid sets it then).
+  if (env.STATS && !pending) ctx.waitUntil(markSitePublished(env.STATS, owner.id, Date.now()));
   const sessionCookieFor = signedIn ? null : await startSession(env.SITES, owner.id);
   // BILLING on: the site waits for payment; the done page offers Publish.
   const publish = pending ? { slug, key, prices: planPrices("web", festiveOpen(billingConfig(env), new Date())) } : undefined;
@@ -3534,6 +3554,7 @@ async function metrics(request: Request, env: Env): Promise<Response> {
     database: null,
     // Ambassador referral program (ambassador.ts): per code, counts only.
     referrals: await referralMetrics(env.STATS, Date.now()),
+    program: { points: { qualified: AMBASSADOR_POINTS, ...ACTION_POINTS } },
   });
 }
 
