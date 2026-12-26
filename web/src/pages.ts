@@ -559,6 +559,8 @@ export type BillingView = {
   justPaid: boolean;
   /** For tests; defaults to now. */
   now?: Date;
+  /** India + Google Play (index.ts): the plan picker's address. Set = Stripe buttons are replaced by a link to it. Absent = unchanged. */
+  playHref?: string;
 };
 
 /** The edit page's "Visitors" section. `stats` null = stats not available. */
@@ -644,6 +646,18 @@ export function billingSection(slug: string, key: string, v: BillingView, siteUr
         `<p class="hint">${v.source === "advault" && b.plan === "pro" ? "Your first year of Pro is included with your AdVault website" : "Your plan is paid"} until ${esc(fmtDate(v.paidUntil))}. Nothing to pay now. Renewal ($${price} a year) opens ${RENEW_WINDOW_DAYS} days before then.</p>`,
       );
     }
+  }
+  if (v.playHref) {
+    const teaserPlay = v.state === "unpublished" ? "Not published yet" : v.paidUntil ? `paid until ${fmtDate(v.paidUntil)}` : "Early access (free)";
+    return `<details class="section" id="billing"${v.state !== "live" ? " open" : ""}>
+  <summary>Plan &amp; billing <span class="sum">— ${esc(teaserPlay)}</span></summary>
+  <div class="section-body">
+  ${status}
+  <dl class="facts">${rows.join("")}</dl>
+  <p class="hint">Plans are a one-time yearly pass bought in the SiteVault app through Google Play. They don't renew by themselves.</p>
+  <div class="buttons"><a class="btn" href="${esc(v.playHref)}">See plans</a></div>
+  </div>
+</details>`;
   }
   const extra = [
     advOnly(payButton(slug, key, "credits", `Buy ${PACK_CREDITS} offer credits for $${DOLLARS.pack}`, true)),
@@ -1930,7 +1944,7 @@ export type AccountSite = { slug: string; name: string; siteUrl: string; state: 
 export function accountPage(
   email: string,
   sites: AccountSite[],
-  opts: { claimError?: string; claimed?: boolean; admin?: boolean; pwChanged?: boolean; pwError?: string } = {},
+  opts: { claimError?: string; claimed?: boolean; admin?: boolean; pwChanged?: boolean; pwError?: string; /** India: extra "Delete my SiteVault site and data" box (indiaUi.ts). */ extra?: string } = {},
 ): string {
   const changePw = `<details class="notice" style="margin-top:28px"${opts.pwError ? " open" : ""}><summary><strong>Change your password</strong></summary>
   ${opts.pwError ? `<p class="err" role="alert" style="margin-top:10px">${esc(opts.pwError)}</p>` : ""}
@@ -2012,6 +2026,7 @@ ${footer}
 ${changePw}
 ${referEarn}
 ${deleteAccount}
+${opts.extra ?? ""}
 </section>`,
   });
 }

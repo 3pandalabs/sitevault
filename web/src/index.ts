@@ -181,7 +181,9 @@ import { ADVAULT_WEB_ORIGIN, SIGNIN_NONCE_TTL_SECONDS, mintSigninToken, safeLoca
 import { DRAFT_TTL_MS, draftExpired, draftFileKeys, draftPrefill, loadDraft, saveDraft, type Draft, type DraftFile } from "./drafts.js";
 import { esc, randomKey, safeEqual, sha256Hex, slugify } from "./util.js";
 import type { PlayEnv } from "./play.js";
-import { PLAY_SYNC_CRON, playMetrics, playSync, playVerify } from "./playBilling.js";
+import { PLAY_SYNC_CRON, deletePlayTokensForSite, playMetrics, playSync, playVerify } from "./playBilling.js";
+import { deleteSiteNotice, deleteAccountPage, deleteErrorMessage, deletedPage, planPickerPage } from "./indiaUi.js";
+import { playEnabled } from "./play.js";
 import {
   IDEM_RE,
   LEAD_STATUSES,
@@ -561,6 +563,12 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, head = f
     }
     if (path === "/reset-password") return html(resetPasswordPage({ token: url.searchParams.get("token") ?? undefined }));
     if (path === "/account") return accountHome(request, env, url);
+    // India (INDIA_MODE + PLAY_BILLING): in-app plan picker and the public self-serve deletion page. 404 otherwise.
+    if (path === "/delete-account") return deleteAccountGet(request, env, url);
+    {
+      const pm = path.match(/^\/plan\/([a-z0-9-]+)$/);
+      if (pm) return planPicker(request, env, url, pm[1]!);
+    }
     if (path === "/admin") return adminDashboard(request, env);
     if (path === "/privacy") return html(privacyPage());
     if (path === "/terms") return html(termsPage());
@@ -671,6 +679,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, head = f
     // India in-app purchase (Google Play): allowed in the app by design; 404 unless PLAY_BILLING = "on".
     if (path === "/api/billing/play/verify")
       return playVerify(request, env, { authorize: (slug, key) => authorize(env, slug, key, request), loadSite: (slug) => loadSite(env, slug), saveSite: (site) => saveSite(env, site) });
+    if (path === "/delete-account") return deleteAccountPost(request, env);
     if (path === "/api/billing/checkout") return billingCheckout(request, env);
     if (path === "/api/billing/portal") return billingPortal(request, env);
     if (path === "/webhooks/stripe") return stripeWebhook(request, env, ctx);
@@ -1089,6 +1098,17 @@ async function deleteInternal(request: Request, env: Env, url: URL, slug: string
   if (!allowed) return json({ ok: false, error: "not_your_site" }, 403);
   if (site.billing?.subscriptionId && site.billing.renewing) return json({ ok: false, error: "has_subscription" }, 409);
 
+  const old = await purgeSite(env, site, slug);
+  console.log("site_deleted_internal", { slug: site.slug, aliases: old.length, advaultUserId });
+  return json({ ok: true, slug: site.slug, deleted: true });
+}
+
+/**
+ * Deletes a site for good (shared by the AdVault admin delete and the India
+ * self-serve delete): files, lead photos, indexes, aliases, the record, the
+ * address reservation, the account link and visit stats. Returns the old addresses.
+ */
+async function purgeSite(env: Env, site: Site, requestedSlug: string): Promise<string[]> {
   await deletePhotos(env, siteFileKeys(site));
   for (const sl of [site.slug, ...(site.aliases ?? [])]) await deleteLeadPhotos(env, sl);
   await unindexSite(env, site);
@@ -1098,7 +1118,7 @@ async function deleteInternal(request: Request, env: Env, url: URL, slug: string
   await releaseAddress(env, site.slug, ...old);
   const owner = site.ownerId ? await loadAccount(env.SITES, site.ownerId) : null;
   if (owner) {
-    const gone = new Set([site.slug, slug, ...old]);
+    const gone = new Set([site.slug, requestedSlug, ...old]);
     await saveAccount(env.SITES, { ...owner, sites: owner.sites.filter((s) => !gone.has(s)) });
   }
   if (env.STATS) {
@@ -1108,8 +1128,7 @@ async function deleteInternal(request: Request, env: Env, url: URL, slug: string
       console.warn("stats delete failed", String(err));
     }
   }
-  console.log("site_deleted_internal", { slug: site.slug, aliases: old.length, advaultUserId });
-  return json({ ok: true, slug: site.slug, deleted: true });
+  return old;
 }
 
 function renderCtx(env: Env, slug: string): RenderContext {
@@ -1344,7 +1363,8 @@ async function editPage(request: Request, env: Env, slug: string, key: string, j
   const site = await finalizeCheckoutOnReturn(request, env, authed);
   const signedIn = Boolean(await currentAccount(env.SITES, request));
   const bookingsSaved = new URL(request.url).searchParams.get("bk") === "1";
-  return builder(env, { ...(await editMode(env, site, key, justPaid)), signedIn, saved, ...(bookingsSaved ? { bookings: { saved: true } } : {}) });
+  const playHref = indiaPlayOn(request, env) ? `/plan/${encodeURIComponent(site.slug)}${key ? `?k=${encodeURIComponent(key)}` : ""}` : undefined;
+  return builder(env, { ...(await editMode(env, site, key, justPaid, false, playHref)), signedIn, saved, ...(bookingsSaved ? { bookings: { saved: true } } : {}) });
 }
 
 /**
@@ -1804,7 +1824,7 @@ async function embedCreated(request: Request, env: Env, url: URL): Promise<Respo
 }
 
 /** The edit form plus its "Plan & billing" (BILLING on) and "Visitors" (STATS bound) sections. */
-async function editMode(env: Env, site: Site, key: string, justPaid = false, embed = false): Promise<FormMode & { kind: "edit" }> {
+async function editMode(env: Env, site: Site, key: string, justPaid = false, embed = false, playHref?: string): Promise<FormMode & { kind: "edit" }> {
   const cfg = billingConfig(env);
   const now = new Date();
   let billing: BillingView | undefined;
@@ -1818,6 +1838,8 @@ async function editMode(env: Env, site: Site, key: string, justPaid = false, emb
       prices: planPrices(site.source, festiveFor(b, cfg, now)),
       paidUntil: effectivePaidUntil(b, cfg),
       justPaid,
+      // India + Play only (never set otherwise, so the Stripe section is unchanged).
+      ...(playHref ? { playHref } : {}),
     };
   }
   const visitors = await visitorsFor(env, site, cfg, now);
@@ -2648,6 +2670,8 @@ async function accountHome(request: Request, env: Env, url: URL, claimError?: st
       admin: isAdminEmail(env, account.email),
       pwChanged: pw === "1",
       pwError,
+      // India: Play needs an in-app way to delete (the AdVault-based one is hidden there).
+      ...(!admin && sites.length && isIndia(request, env) ? { extra: deleteSiteNotice(sites[0]!.slug) } : {}),
     }),
     claimError || pwError ? 400 : 200,
   );
@@ -3534,6 +3558,68 @@ async function updateSite(request: Request, env: Env, slug: string): Promise<Res
   return wantsJson(request)
     ? json({ ok: true, next: target, ...(embed ? {} : { edit: `${env.PUBLIC_ORIGIN}/edit/${encodeURIComponent(next.slug)}` }) })
     : Response.redirect(target, 303);
+}
+
+// ---------------------------------------------------------------------------
+// India (INDIA_MODE + PLAY_BILLING): plan picker and self-serve deletion.
+// Both answer 404 unless their flags are on, so nothing changes for anyone else.
+
+const indiaPlayOn = (request: Request, env: Env) => isIndia(request, env) && playEnabled(env) && billingConfig(env).on;
+const notAvailable = () => html(messagePage("Not found", "There's nothing at this address."), 404);
+
+/** GET /plan/<slug>: buy buttons only inside the Android app; any other browser gets a calm "use the app" note. */
+async function planPicker(request: Request, env: Env, url: URL, slug: string): Promise<Response> {
+  if (!indiaPlayOn(request, env)) return notAvailable();
+  const key = url.searchParams.get("k") ?? "";
+  const site = await authorize(env, slug, key, request);
+  if (!site) {
+    if (!key && !(await currentAccount(env.SITES, request))) return Response.redirect(`${env.PUBLIC_ORIGIN}/login?next=/plan/${slug}`, 302);
+    return html(messagePage("Link not valid", "Check you copied the whole link, or sign in to the account that owns this website.", "Can't open"), 403);
+  }
+  const cfg = billingConfig(env);
+  const now = new Date();
+  const n = nonce();
+  const res = html(
+    planPickerPage({ slug: site.slug, key, businessName: site.businessName, state: siteState(site, cfg, now), billing: billingOf(site), paidUntil: effectivePaidUntil(billingOf(site), cfg), inApp: isAppRequest(request), nonce: n }),
+    200,
+    n,
+  );
+  res.headers.set("cache-control", "no-store");
+  return res;
+}
+
+const deleteOn = (request: Request, env: Env) => isIndia(request, env) || playEnabled(env);
+
+async function deleteAccountGet(request: Request, env: Env, url: URL): Promise<Response> {
+  if (!deleteOn(request, env)) return notAvailable();
+  const slug = (url.searchParams.get("slug") ?? "").toLowerCase();
+  const key = url.searchParams.get("k") ?? "";
+  const res = html(deleteAccountPage({ slug: /^[a-z0-9-]{1,63}$/.test(slug) ? slug : "", key, signedIn: Boolean(await currentAccount(env.SITES, request)) }));
+  res.headers.set("cache-control", "no-store");
+  return res;
+}
+
+/** POST /delete-account (form): slug + typed confirmation + the owner's edit key or owner session. Same auth as every owner action. */
+async function deleteAccountPost(request: Request, env: Env): Promise<Response> {
+  if (!deleteOn(request, env)) return notAvailable();
+  const form = await readForm(request);
+  const slug = (form?.fields.slug ?? "").trim().toLowerCase();
+  const key = form?.fields.key ?? "";
+  const confirm = (form?.fields.confirm ?? "").trim().toLowerCase();
+  const signedIn = Boolean(await currentAccount(env.SITES, request));
+  const fail = (code: string, status: number) => html(deleteAccountPage({ slug, signedIn, error: deleteErrorMessage(code) }), status);
+  if (!/^[a-z0-9-]{1,63}$/.test(slug)) return fail("forbidden", 403);
+  // Auth first (edit key, or the signed-in owner with a same-origin request), so the confirm check can't be used to probe.
+  const site = await authorize(env, slug, key, request);
+  if (!site) return fail("forbidden", 403);
+  if (confirm !== site.slug) return fail("confirm", 400);
+  if (site.billing?.subscriptionId && site.billing.renewing) return fail("has_subscription", 409);
+  await purgeSite(env, site, slug);
+  const tokens = await deletePlayTokensForSite(env, site.slug);
+  console.log("site_deleted_self_serve", { slug: site.slug, playTokens: tokens });
+  const res = html(deletedPage(site.slug));
+  res.headers.set("cache-control", "no-store");
+  return res;
 }
 
 // No self-service delete (2026-11-15, owner's decision): owners email
