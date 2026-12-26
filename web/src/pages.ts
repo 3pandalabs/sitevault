@@ -65,6 +65,7 @@ import { SUGGEST_SCRIPT, suggestChips, type SuggestContext } from "./suggest.js"
 import { EMBED_SCRIPT } from "./embed.js";
 import { chartCard, type Row } from "./charts.js";
 import { payDrop, payOnly, PLAY_URL, webOnly } from "./app.js";
+import { advOnly } from "./region.js";
 import { DOLLARS, PACK_CREDITS, planCovers, type Billing, type CheckoutKind, type PlanPrices, type SiteState, type Source } from "./billing.js";
 import type { SiteStats } from "./stats.js";
 
@@ -384,7 +385,7 @@ ${opts.embed ? "" : `<div class="backdrop" aria-hidden="true"><i class="b1"></i>
   <div class="brand"><a class="logo" href="/">Site<span>Vault</span></a><a class="tag" href="https://3pandalabs.com" target="_blank" rel="noopener noreferrer">by 3PandaLabs</a></div>
   <nav class="links">${
     opts.signedIn
-      ? `${payDrop(`<a class="plain" href="/go/advault?to=/dashboard">Video ads</a>`)}${opts.admin ? `<a class="plain" href="/admin">Admin</a>` : ""}<a class="plain" href="/account">My website</a>${opts.admin || !opts.owner ? `<a class="btn small" href="/new">Build my website</a>` : ""}${shownEmail(opts.email) ? `<span class="plain signed-in" title="Signed in">${esc(shownEmail(opts.email)!)}</span>` : ""}<form method="post" action="/logout"><button class="plain" type="submit" style="color:#f87171">Sign out</button></form>`
+      ? `${advOnly(payDrop(`<a class="plain" href="/go/advault?to=/dashboard">Video ads</a>`))}${opts.admin ? `<a class="plain" href="/admin">Admin</a>` : ""}<a class="plain" href="/account">My website</a>${opts.admin || !opts.owner ? `<a class="btn small" href="/new">Build my website</a>` : ""}${shownEmail(opts.email) ? `<span class="plain signed-in" title="Signed in">${esc(shownEmail(opts.email)!)}</span>` : ""}<form method="post" action="/logout"><button class="plain" type="submit" style="color:#f87171">Sign out</button></form>`
       : `<a class="btn small" href="/login">Sign in</a>`
   }</nav>
 </div></header>`}
@@ -392,7 +393,7 @@ ${opts.embed ? "" : `<div class="backdrop" aria-hidden="true"><i class="b1"></i>
 ${opts.body}
 </main>
 ${opts.embed ? "" : `<footer><div class="wrap">
-  <div class="links"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/faq">FAQ</a><a href="/contact">Contact us</a><a href="${REFERRAL_TERMS_URL}">Referral program</a><span class="follow">Follow us <a href="https://www.facebook.com/sitevaultsites" target="_blank" rel="noopener noreferrer" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg></a> <a href="https://x.com/3pandalabs" target="_blank" rel="noopener noreferrer" aria-label="3PandaLabs on X" title="3PandaLabs on X"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a>${webOnly(` <a href="${PLAY_URL}" target="_blank" rel="noopener noreferrer" aria-label="SiteVault on Google Play" title="SiteVault on Google Play"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M3.6 1.8c-.3.3-.5.8-.5 1.4v17.6c0 .6.2 1.1.5 1.4l.1.1 9.9-9.9v-.2L3.7 1.7l-.1.1zm13.3 13.4-3.3-3.3v-.2l3.3-3.3.1.1 3.9 2.2c1.1.6 1.1 1.7 0 2.3l-3.9 2.2-.1 0zm-.1.1-3.4-3.4-10 10c.4.4 1 .4 1.7.1l11.7-6.7m0-6.6L5.1 2c-.7-.4-1.3-.3-1.7.1l10 10 3.4-3.4z"/></svg></a>`)}</span></div>
+  <div class="links"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/faq">FAQ</a><a href="/contact">Contact us</a>${advOnly(`<a href="${REFERRAL_TERMS_URL}">Referral program</a>`)}<span class="follow">Follow us <a href="https://www.facebook.com/sitevaultsites" target="_blank" rel="noopener noreferrer" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg></a> <a href="https://x.com/3pandalabs" target="_blank" rel="noopener noreferrer" aria-label="3PandaLabs on X" title="3PandaLabs on X"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a>${webOnly(` <a href="${PLAY_URL}" target="_blank" rel="noopener noreferrer" aria-label="SiteVault on Google Play" title="SiteVault on Google Play"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M3.6 1.8c-.3.3-.5.8-.5 1.4v17.6c0 .6.2 1.1.5 1.4l.1.1 9.9-9.9v-.2L3.7 1.7l-.1.1zm13.3 13.4-3.3-3.3v-.2l3.3-3.3.1.1 3.9 2.2c1.1.6 1.1 1.7 0 2.3l-3.9 2.2-.1 0zm-.1.1-3.4-3.4-10 10c.4.4 1 .4 1.7.1l11.7-6.7m0-6.6L5.1 2c-.7-.4-1.3-.3-1.7.1l10 10 3.4-3.4z"/></svg></a>`)}</span></div>
   <div class="legal"><span>&copy; 3PandaLabs LLC, USA.</span><span>All rights reserved.</span></div>
   <p class="tagline">Built by pandas. Loved by people.</p>
 </div></footer>`}
@@ -417,13 +418,13 @@ const INCLUDED = [
 /** What Pro adds (home page). Matches what stats.ts actually counts. */
 const PRO_EXTRAS = [
   "How many people visit your site, day by day",
-  "Where they found you: Google, YouTube, Facebook, Instagram, WhatsApp, your AdVault ad",
+  "Where they found you: Google, YouTube, Facebook, Instagram, WhatsApp<!--sv-adv-->, your AdVault ad<!--/sv-adv-->",
   "Which towns and countries they're in, and phone or computer",
   "How many tapped Call or Directions",
   "Still private: counted on our side, no cookies or trackers",
 ];
 
-const list = (items: string[]) => `<ul>${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`;
+const list = (items: string[]) => `<ul>${items.map((i) => `<li>${esc(i).replace(/&lt;(!--\/?sv-adv--)&gt;/g, "<$1>")}</li>`).join("")}</ul>`;
 
 /** Basic and Pro side by side (home page). */
 function plansBlock(billingOn: boolean, festive: boolean): string {
@@ -499,7 +500,7 @@ ${tradesMarquee()}
     <div class="card"><span class="ic" aria-hidden="true">📍</span><h3>Hours, area, directions</h3><p>Everything a customer checks before they call.</p></div>
     <div class="card"><span class="ic" aria-hidden="true">⚡</span><h3>Fast and private</h3><p>Loads quickly on any phone. No cookies, no trackers.</p></div>
     <div class="card"><span class="ic" aria-hidden="true">📈</span><h3>Visitor stats <span class="pill" style="margin:0 0 0 6px;padding:2px 8px;vertical-align:middle">Pro</span></h3><p>How many people visit each day, and how many tapped Call or Directions.</p></div>
-    <div class="card"><span class="ic" aria-hidden="true">🧭</span><h3>Where they found you <span class="pill" style="margin:0 0 0 6px;padding:2px 8px;vertical-align:middle">Pro</span></h3><p>Google, YouTube, Facebook, WhatsApp or your AdVault ad, and which towns they're in.</p></div>
+    <div class="card"><span class="ic" aria-hidden="true">🧭</span><h3>Where they found you <span class="pill" style="margin:0 0 0 6px;padding:2px 8px;vertical-align:middle">Pro</span></h3><p>Google, YouTube, Facebook, WhatsApp${advOnly(" or your AdVault ad")}, and which towns they're in.</p></div>
   </div>
   <p class="plan-note">Pro features come with the Pro plan. <a href="#plans">Compare Basic and Pro</a>.</p>
 </section>
@@ -507,10 +508,10 @@ ${statsDemo()}
 <section id="sv-pricing" aria-labelledby="sv-pricing-h">
   <div class="sv-head"><p class="sv-kick">Plans</p><h2 class="sv-h2" id="sv-pricing-h">Simple, <span class="sv-shim">yearly pricing.</span></h2><p class="price">${priceLine(billingOn, festiveUntil)}</p></div>
   ${plansBlock(billingOn, festiveUntil !== null)}
-  ${payDrop(`<div class="sv-promo">
+  ${advOnly(payDrop(`<div class="sv-promo">
     <p>Want more customers? Get a YouTube video ad, shown to people nearby.<span>From your photos, by <a href="https://advault.3pandalabs.com">AdVault</a>. Make your website there and it's $${DOLLARS.advaultSetup} with the first year of Pro included, and longer while your AdVault plan runs.</span></p>
     <a class="btn" href="${signedIn ? "/go/advault?to=/dashboard" : "https://advault.3pandalabs.com"}">Make a YouTube ad, $${DOLLARS.advaultAd}</a>
-  </div>`)}
+  </div>`))}
 </section>
 <section class="sv-final">
   <h2 class="sv-h2">Your customers are searching. <span class="sv-shim">Be there.</span></h2>
@@ -589,7 +590,7 @@ export function billingSection(slug: string, key: string, v: BillingView, siteUr
   <summary>Plan &amp; billing <span class="sum">— Comped (free)</span></summary>
   <div class="section-body">
   <p>This website is comped by 3PandaLabs: it's published free and never expires. Nothing to pay.</p>
-  <dl class="facts"><dt>Offer credits</dt><dd>${b.credits} left</dd></dl>
+  ${advOnly(`<dl class="facts"><dt>Offer credits</dt><dd>${b.credits} left</dd></dl>`)}
   </div>
 </details>`;
   }
@@ -598,7 +599,7 @@ export function billingSection(slug: string, key: string, v: BillingView, siteUr
   let status = "";
   if (v.state === "unpublished" && v.source === "advault") {
     // TODO(android-payments): payDrop/payOnly = hidden in the Android app (app.ts).
-    status = `<p>Your website isn't published yet.${payDrop(` Finish in AdVault: pay $${DOLLARS.advaultSetup} (the first year of Pro included, and longer while your AdVault plan runs) on your campaign's website card, and it goes live at once.`)}</p>`;
+    status = `<p>Your website isn't published yet.${advOnly(payDrop(` Finish in AdVault: pay $${DOLLARS.advaultSetup} (the first year of Pro included, and longer while your AdVault plan runs) on your campaign's website card, and it goes live at once.`))}</p>`;
   } else if (v.state === "unpublished") {
     status = `<p>Your website isn't published yet. Visitors see "This site isn't published yet" until you pay.</p>`;
   } else {
@@ -610,11 +611,11 @@ export function billingSection(slug: string, key: string, v: BillingView, siteUr
     if (v.state === "grace") status = `<p class="warn">Your payment is overdue. Your website stays online for 14 days after the paid period ends, then it's paused. Paying brings it back instantly.</p>`;
     if (v.state === "paused") status = `<p class="warn">Your website is paused. Visitors see your business name and phone number only. Pay to bring it back instantly; nothing has been deleted.</p>`;
   }
-  rows.push(`<dt>Offer credits</dt><dd>${b.credits} left</dd>`);
+  rows.push(advOnly(`<dt>Offer credits</dt><dd>${b.credits} left</dd>`));
 
   const buttons: string[] = [];
   if (v.state === "unpublished" && v.source === "advault") {
-    buttons.push(`<div class="buttons"><a class="btn" href="https://advault.3pandalabs.com/dashboard">Finish in AdVault</a></div>`);
+    buttons.push(advOnly(`<div class="buttons"><a class="btn" href="https://advault.3pandalabs.com/dashboard">Finish in AdVault</a></div>`));
   } else if (v.state === "unpublished") {
     buttons.push(publishButtons(slug, key, v.prices, siteUrl));
   } else {
@@ -636,7 +637,7 @@ export function billingSection(slug: string, key: string, v: BillingView, siteUr
     }
     if (covered) plans.length = 0;
     if (plans.length) buttons.push(`<div class="buttons">${plans.join("")}</div>`);
-    if (covered) buttons.push(`<p class="hint">Pro is included while your AdVault plan runs. Nothing to pay now.</p>`);
+    if (covered) buttons.push(advOnly(`<p class="hint">Pro is included while your AdVault plan runs. Nothing to pay now.</p>`));
     if (!covered && !b.renewing && !renewOpen && v.paidUntil) {
       const price = b.plan === "pro" ? v.prices.pro : (v.prices.basic ?? v.prices.pro);
       buttons.push(
@@ -645,7 +646,7 @@ export function billingSection(slug: string, key: string, v: BillingView, siteUr
     }
   }
   const extra = [
-    payButton(slug, key, "credits", `Buy ${PACK_CREDITS} offer credits for $${DOLLARS.pack}`, true),
+    advOnly(payButton(slug, key, "credits", `Buy ${PACK_CREDITS} offer credits for $${DOLLARS.pack}`, true)),
     b.customerId
       ? `<form method="post" action="/api/billing/portal"><input type="hidden" name="key" value="${esc(key)}"><input type="hidden" name="slug" value="${esc(slug)}"><button class="btn ghost" type="submit">Manage billing</button></form>`
       : "",
@@ -668,7 +669,7 @@ export function billingSection(slug: string, key: string, v: BillingView, siteUr
   ${status}
   <dl class="facts">${rows.join("")}</dl>
   ${payOnly(`${buttons.join("")}
-  <p class="hint">Changing your current special uses 1 credit. Clearing it is free. Upgrading from Basic to Pro starts a new yearly Pro plan; the unused part of Basic is credited to your next payment. Payments are handled by Stripe.</p>
+  <p class="hint">${advOnly("Changing your current special uses 1 credit. Clearing it is free. ")}Upgrading from Basic to Pro starts a new yearly Pro plan; the unused part of Basic is credited to your next payment. Payments are handled by Stripe.</p>
   <div class="buttons">${extra}</div>`)}
   </div>
 </details>`;
@@ -926,9 +927,9 @@ export function advaultOfferLink(site: Pick<Site, "slug" | "source">, embed = fa
   // Embedded in AdVault: open AdVault in the whole tab, not inside the frame.
   const style = ` style="display:inline-block;padding:12px 0;min-height:44px"${embed ? ' target="_top"' : ""}`;
   // TODO(android-payments): leads to a paid AdVault offer ad; hidden in the Android app (app.ts).
-  return payDrop(site.source === "advault"
+  return advOnly(payDrop(site.source === "advault"
     ? `<a${style} href="${esc(`${ADVAULT_ORIGIN}/dashboard?siteOffer=${encodeURIComponent(site.slug)}`)}">Also run this offer as a YouTube ad with AdVault →</a>`
-    : `<a${style} href="${esc(ADVAULT_ORIGIN)}">Turn this offer into a video ad</a>`);
+    : `<a${style} href="${esc(ADVAULT_ORIGIN)}">Turn this offer into a video ad</a>`));
 }
 
 /**
@@ -1274,7 +1275,7 @@ ${draft ? `<input type="hidden" name="draft" value="${esc(draft.id)}">` : ""}
   <div class="field"><label for="tagline">One line about you <span class="hint">Optional. Shown under your name.</span></label><input type="text" id="tagline" name="tagline" maxlength="120" value="${v("tagline", site?.tagline)}" placeholder="Family-owned lawn care since 2009">${sg("tagline")}${e("tagline")}</div>
   <div class="field"><label for="offer">Current special <span class="hint">Optional. Shown in a banner.${
     mode.kind === "edit" && mode.billing
-      ? ` Changing it uses 1 credit (${mode.billing.billing.credits} left). Clearing it is free.`
+      ? advOnly(` Changing it uses 1 credit (${mode.billing.billing.credits} left). Clearing it is free.`)
       : ""
   }</span></label><input type="text" id="offer" name="offer" maxlength="160" value="${v("offer", site?.offer ?? "")}" placeholder="Spring cleanup from $149, this month only">${sg("offer")}${e("offer")}${mode.kind === "edit" ? advaultOfferLink(mode.site, mode.embed) : ""}</div>
   <div class="field"><label for="services">Services and prices <span class="hint">Optional. One per line, price after a dash.</span></label><textarea id="services" name="services" placeholder="Lawn mowing - from $35&#10;Spring cleanup - $149&#10;Hedge trimming">${v("services", site ? servicesToText(site.services) : "")}</textarea>${sg("services")}${e("services")}</div>
@@ -1284,7 +1285,7 @@ ${draft ? `<input type="hidden" name="draft" value="${esc(draft.id)}">` : ""}
 <fieldset><legend>Photos &amp; video</legend>
   <label class="check"><input type="hidden" name="heroPhoto" value="no"><input type="checkbox" name="heroPhoto" value="yes"${mode.kind === "new" || mode.site.heroPhoto ? " checked" : ""}> <span>Use my first photo as the big banner at the top. Unticked, the top is a clean coloured banner and every photo goes in the gallery.</span></label>
   ${mode.kind === "edit" && mode.site.video ? `<label class="check"><input type="checkbox" name="keepVideo" value="yes" checked> <span>Keep the current video on my website</span></label>` : ""}
-  ${draft?.video ? `<label class="check"><input type="checkbox" name="keepDraftVideo" value="yes" checked> <span>Show my video from AdVault on my website</span></label>` : ""}
+  ${draft?.video ? advOnly(`<label class="check"><input type="checkbox" name="keepDraftVideo" value="yes" checked> <span>Show my video from AdVault on my website</span></label>`) : ""}
   ${existing}
   <div class="field"><label for="photos">Add photos <span class="hint">Up to ${MAX_PHOTOS} in total. Straight from your phone is fine — we resize them. Use photos you took or have the right to use.</span></label><input type="file" id="photos" name="photos" accept="image/*" multiple>${e("photos")}</div>
   <div class="field"><label for="video">Add a video <span class="hint">Optional. One MP4, up to 40 MB${mode.kind === "edit" && mode.site.video ? " — uploading a new one replaces the current video" : ""}. Shown in a "See us in action" section.</span></label><input type="file" id="video" name="video" accept="video/mp4">${e("video")}</div>
@@ -1831,7 +1832,7 @@ ${ready}
 <h2>Next steps</h2>
 <ul>
   <li>Add the link to your <strong>Google Business Profile</strong> (Website field).</li>
-  <li>Use it as the website on your <a href="https://advault.3pandalabs.com">AdVault</a> video ads.</li>
+  ${advOnly(`<li>Use it as the website on your <a href="https://advault.3pandalabs.com">AdVault</a> video ads.</li>`)}
   <li>Put it on your business cards, van and social profiles.</li>
 </ul>
 <p>Lost your edit link? Email <a href="mailto:${CONTACT}">${CONTACT}</a> from the email on your site.</p>
@@ -1849,7 +1850,7 @@ function accountFields(
     return `<p class="hint" style="margin:16px 0">This website will be saved to your account, <strong>${esc(account.email)}</strong>.</p>`;
   }
   return `<fieldset><legend>Your account</legend>
-  <p class="hint">Sign in any time to edit your website, pay and see visitors. This 3PandaLabs account also works on AdVault. Already have one (SiteVault or AdVault)? <a href="/login?next=/new">Sign in first</a>.</p>
+  <p class="hint">Sign in any time to edit your website, pay and see visitors. ${advOnly("This 3PandaLabs account also works on AdVault. Already have one (SiteVault or AdVault)? ")}<a href="/login?next=/new">Sign in first</a>.</p>
   <div class="field"><label for="acct_email">Email</label><input type="email" id="acct_email" name="acct_email" autocomplete="email" required maxlength="200" value="${v("acct_email", "")}">${e("acct_email")}</div>
   <div class="field"><label for="acct_password">Password <span class="hint">At least 10 characters</span></label><input type="password" id="acct_password" name="acct_password" autocomplete="new-password" required minlength="10" maxlength="200">${e("acct_password")}</div>
 </fieldset>`;
@@ -1875,8 +1876,8 @@ ${opts.error ? `<p class="notice warn" role="alert">${esc(opts.error)}</p>` : ""
 </form>
 <p class="hint" style="margin-top:20px">${
       login
-        ? `<strong>One 3PandaLabs login:</strong> the same email and password work on SiteVault and <a href="https://advault.3pandalabs.com">AdVault</a>, whichever you signed up on.<br>New here? <a href="/signup">Create an account</a> or <a href="/new">build your website</a>.`
-        : `This is your 3PandaLabs account: it also signs you in to <a href="https://advault.3pandalabs.com">AdVault</a>. Already have one (from SiteVault or AdVault)? <a href="/login">Sign in</a>.`
+        ? `${advOnly(`<strong>One 3PandaLabs login:</strong> the same email and password work on SiteVault and <a href="https://advault.3pandalabs.com">AdVault</a>, whichever you signed up on.<br>`)}New here? <a href="/signup">Create an account</a> or <a href="/new">build your website</a>.`
+        : `${advOnly(`This is your 3PandaLabs account: it also signs you in to <a href="https://advault.3pandalabs.com">AdVault</a>. Already have one (from SiteVault or AdVault)? `)}<a href="/login">Sign in</a>.`
     }</p>
 </section>`,
   });
@@ -1943,20 +1944,20 @@ export function accountPage(
   // 3PandaLabs account stored by AdVault, so this signs the owner in to
   // AdVault (one-tap /go/advault) at its Settings -> Delete account section.
   // The website itself is removed by email (removeSite, no self-service).
-  const deleteAccount = `<div class="notice" id="delete-account" style="margin-top:28px">
+  const deleteAccount = advOnly(`<div class="notice" id="delete-account" style="margin-top:28px">
   <p><strong>Delete my account</strong></p>
   <p class="hint">You have one sign-in for SiteVault and AdVault (both by 3PandaLabs). Deleting it deletes your sign-in for both apps. It's done in AdVault: this button signs you in there and opens Settings, Delete account.</p>
   <p class="hint">Your website is not removed by this. To have it taken offline and its photos deleted, email <a href="mailto:${CONTACT}">${CONTACT}</a> with your web address. <a href="/privacy#delete-account">What is deleted and what is kept</a>.</p>
   <div class="buttons"><a class="btn ghost" href="/go/advault?to=${encodeURIComponent("/dashboard/settings#delete-account")}">Delete my account</a></div>
-</div>`;
+</div>`);
   // Referral program (referral.ts): the program and the partner page live in
   // AdVault (shared account), so this signs the owner in there. No payment on
   // that page, so it shows in the Android app too.
-  const referEarn = `<div class="notice" id="refer" style="margin-top:28px">
+  const referEarn = advOnly(`<div class="notice" id="refer" style="margin-top:28px">
   <p><strong>Refer &amp; earn</strong></p>
   <p class="hint">Know a business that needs a website or video ads? Share your link. When they pay for SiteVault or AdVault, you earn 20% of what they pay us for their first 12 months. Your link and earnings are in AdVault (same sign-in).</p>
   <div class="buttons"><a class="btn ghost" href="/go/advault?to=${encodeURIComponent("/dashboard/refer")}">Get my referral link</a> <a class="btn ghost" href="${REFERRAL_TERMS_URL}">Program terms</a></div>
-</div>`;
+</div>`);
   // In-app nudge (no email): an owner whose website isn't published yet is
   // pointed at the edit page, which handles publishing (and hides payment
   // buttons inside the Android app).

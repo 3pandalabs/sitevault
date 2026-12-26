@@ -137,6 +137,7 @@ import {
   type CheckoutKind,
   type PriceIds,
 } from "./billing.js";
+import { isIndia, stripAdvault } from "./region.js";
 import { APP_COOKIE_SET, PLAY_URL, APP_PAYMENTS_MESSAGE, appModePage, appSignal, isAppRequest } from "./app.js";
 import { cancelSubscription, createCheckoutSession, createPortalSession, retrieveCheckoutSession, verifyStripeSignature } from "./stripe.js";
 import { TAP_KINDS, classifySource, hitFor, isBot, isPrefetch, readStats, recordHit, tapSource, type TapKind } from "./stats.js";
@@ -239,6 +240,10 @@ export interface Env {
   DAILY_CREATE_LIMIT?: string;
   /** Visit stats (D1 sitevault-stats). Optional: skipped silently when absent. */
   STATS?: D1Database;
+  /** India launch switch: "on" enables the India behaviour for requests from India (region.ts). Anything else = off. */
+  INDIA_MODE?: string;
+  /** Testing only: a country code that replaces the request's real country when INDIA_MODE=on ("IN" = India, "US" = not). */
+  INDIA_COUNTRY_OVERRIDE?: string;
   /** Paid plans switch: "on" or anything else (off). */
   BILLING?: string;
   /** ISO date: sites made before billing started are paid until then. */
@@ -267,7 +272,7 @@ const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    return httpsRedirect(request, env) ?? withHsts(request, env, await withAmbassador(request, env, ctx, withReferral(request, env, ctx, await withAppMode(request, env, await handle(request, env, ctx)))));
+    return httpsRedirect(request, env) ?? withHsts(request, env, await withAmbassador(request, env, ctx, withReferral(request, env, ctx, await withAppMode(request, env, await withIndiaMode(request, env, await handle(request, env, ctx))))));
   },
   /** Daily backup (backup.ts): BACKUP_CRON fires every 5 minutes 03:00-04:55 UTC; each tick does a bounded chunk. */
   async scheduled(controller: ScheduledController, env: Env): Promise<void> {
@@ -285,6 +290,8 @@ function withReferral(request: Request, env: Env, ctx: ExecutionContext, res: Re
   if (request.method !== "GET" && request.method !== "HEAD") return res;
   const url = new URL(request.url);
   if (!url.searchParams.has("ref") || url.hostname !== new URL(env.PUBLIC_ORIGIN).hostname || isEmbedRequest(url)) return res;
+  // India: the partner program lives in AdVault, which isn't approved there.
+  if (isIndia(request, env)) return res;
   const cookies = request.headers.get("cookie");
   const click = request.method === "GET" ? refClickCode(url, cookies) : null;
   if (click) ctx.waitUntil(sendReferralClick(advaultApi(env), click));
@@ -351,6 +358,21 @@ function tagAmbassador(env: Env, ctx: ExecutionContext | undefined, request: Req
     now: Date.now(),
   });
   if (ctx) ctx.waitUntil(job);
+}
+
+/**
+ * India (region.ts, off unless INDIA_MODE=on): on the MAIN host, HTML for a
+ * request from India has every AdVault surface removed (advOnly() blocks and
+ * AdVault links). Embed mode (AdVault's own frame) is left as it was.
+ */
+async function withIndiaMode(request: Request, env: Env, res: Response): Promise<Response> {
+  if (env.INDIA_MODE !== "on" || !res.body || request.method === "HEAD") return res;
+  const url = new URL(request.url);
+  if (url.hostname !== new URL(env.PUBLIC_ORIGIN).hostname || isEmbedRequest(url) || !isIndia(request, env)) return res;
+  if (!(res.headers.get("content-type") ?? "").startsWith("text/html")) return res;
+  const headers = new Headers(res.headers);
+  headers.delete("content-length");
+  return new Response(stripAdvault(await res.text()), { status: res.status, statusText: res.statusText, headers });
 }
 
 /** Embed mode (AdVault's frame) is left exactly as it was: no app-mode rewriting there. */
@@ -538,7 +560,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, head = f
       const account = await currentAccount(env.SITES, request);
       return html(contactPage({ signedIn: account !== null, values: { email: shownEmail(account?.email) ?? "" } }));
     }
-    if (path === "/faq") return html(faqPage(helpTopics(billingConfig(env), new Date()), (await currentAccount(env.SITES, request)) !== null));
+    if (path === "/faq") return html(faqPage(helpTopics(billingConfig(env), new Date(), isIndia(request, env)), (await currentAccount(env.SITES, request)) !== null));
     if (path === "/robots.txt") return new Response(`User-agent: *\nDisallow: /edit/\nDisallow: /api/\nDisallow: /admin\nDisallow: /account\n\nSitemap: ${env.PUBLIC_ORIGIN}/sitemap.xml\n`, { headers: { "content-type": "text/plain" } });
     if (path === "/sitemap.xml") {
       const urls = SITEMAP_PATHS.map((p) => `<url><loc>${esc(env.PUBLIC_ORIGIN + p)}</loc></url>`).join("");
@@ -560,7 +582,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, head = f
       return new Response(JSON.stringify(ASSET_LINKS), { headers: { "content-type": "application/json", "cache-control": "public, max-age=3600" } });
     }
     if (path === "/helper.js") {
-      const topics = helpTopics(billingConfig(env), new Date());
+      const topics = helpTopics(billingConfig(env), new Date(), isIndia(request, env));
       const starters = STARTERS.map((id) => topics.find((t) => t.id === id)!).map(({ id, q }) => ({ id, q }));
       return new Response(helperScript(starters), { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=3600", "x-content-type-options": "nosniff" } });
     }
@@ -582,7 +604,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, head = f
     if (path === "/api/address") return addressCheck(env, url);
     if (path === "/api/internal/resolve") return resolveInternal(request, env, url);
     if (path === "/api/internal/account-site") return accountSiteInternal(request, env, url);
-    if (path === "/go/advault") return goAdvault(request, env, url, head);
+    if (path === "/go/advault") return isIndia(request, env) ? html(messagePage("Not available", "This isn't available in your region.", "Not found"), 404) : goAdvault(request, env, url, head);
     if (path === "/auth/handoff") return signinFromAdvault(request, env, url, head);
     if (path === "/embed/session") return embedSession(request, env, url, head);
     if (path === "/embed/new") return embedNew(request, env, url, head);
@@ -1855,6 +1877,7 @@ async function billingCheckout(request: Request, env: Env): Promise<Response> {
   if (!site) return html(messagePage("Edit link not valid", "Reload your edit link and try again.", "Can't pay"), 403);
   if (!billingConfig(env).on) return html(messagePage("Nothing to pay", "SiteVault is free during early access.", "Free"), 404);
   const kind = form?.fields.kind ?? "";
+  if (kind === "credits" && isIndia(request, env)) return html(messagePage("Not available", "Offer credits aren't available in your region.", "Not available"), 404);
   const problem = checkoutProblem(kind, site.source, billingOf(site));
   if (problem) return html(messagePage("Can't start the payment", problem, "Billing"), 400);
   const unavailable = () => html(messagePage("Payments are not available right now", "Please try again later. Your website is not affected.", "Unavailable"), 503);
@@ -2328,7 +2351,7 @@ async function helpAnswer(request: Request, env: Env): Promise<Response> {
   } catch {
     return json({ error: "bad_json" }, 400);
   }
-  const topics = helpTopics(billingConfig(env), new Date());
+  const topics = helpTopics(billingConfig(env), new Date(), isIndia(request, env));
   const found =
     typeof body.id === "string" ? topics.filter((t) => t.id === body.id) : typeof body.q === "string" ? matchTopics(body.q.slice(0, 300), topics) : [];
   const [t, ...more] = found;
@@ -2826,6 +2849,8 @@ async function insertSite(
   listingItems: { photo: File; price: string; details: string; status: Listing["status"] }[] = [],
   /** Optional Google Place ID from AdVault's Maps prefill (the review link, leads.ts). */
   placeId: string | null = null,
+  /** "IN" when created from India (the web builder only; AdVault-made sites stay as they were). */
+  country: "IN" | null = null,
 ) {
   const key = randomKey();
   const nowDate = new Date();
@@ -2851,6 +2876,7 @@ async function insertSite(
     ...(billing ? { billing } : {}),
     ...(ownerId ? { ownerId } : {}),
     ...(adminTest ? { adminTest: true } : {}),
+    ...(country ? { country } : {}),
     ...content,
     slug,
     ...media,
@@ -3196,6 +3222,7 @@ async function previewSite(request: Request, env: Env, url: URL): Promise<Respon
     photos: shown,
     status: "live",
     source: base?.source ?? (form.fields.draft ? "advault" : "web"),
+    ...(base?.country ? { country: base.country } : isIndia(request, env) ? { country: "IN" as const } : {}),
     editKeyHash: "",
     createdAt: base?.createdAt ?? now,
     updatedAt: now,
@@ -3225,7 +3252,8 @@ async function createSite(request: Request, env: Env, ctx: ExecutionContext): Pr
   const acctEmail = normaliseEmail(fields.acct_email ?? "");
   const acctPassword = fields.acct_password ?? "";
 
-  const parsed = parseContent(fields);
+  const country = isIndia(request, env) ? "IN" : undefined;
+  const parsed = parseContent(fields, country);
   const errors: FieldErrors = parsed.ok ? {} : { ...parsed.errors };
   if (fields.attest !== "yes") errors.attest = "Please confirm this.";
   const photoErr = checkPhotos(files, 0);
@@ -3282,7 +3310,7 @@ async function createSite(request: Request, env: Env, ctx: ExecutionContext): Pr
     console.log("account_created", { id: made.id });
     tagAmbassador(env, ctx, request, made.id);
   }
-  const { slug, editUrl, key, pending } = await insertSite(env, parsed.value, files, "web", form.video, address, false, owner.id, isAdminEmail(env, owner.email), isAdminEmail(env, owner.email), pairs.ok ? pairs.pairs : [], form.menu, form.schedule, listingPick.ok ? listingPick.items : []);
+  const { slug, editUrl, key, pending } = await insertSite(env, parsed.value, files, "web", form.video, address, false, owner.id, isAdminEmail(env, owner.email), isAdminEmail(env, owner.email), pairs.ok ? pairs.pairs : [], form.menu, form.schedule, listingPick.ok ? listingPick.items : [], null, country ?? null);
   await addSiteToAccount(env.SITES, owner, slug);
   reportSitevaultUse(env, ctx, owner);
   if (env.STATS) ctx.waitUntil(markActivated(env.STATS, owner.id, Date.now()));
@@ -3341,11 +3369,12 @@ async function updateSite(request: Request, env: Env, slug: string): Promise<Res
   const embed = form.fields.embed === "1";
   const mode = await editMode(env, site, form.fields.key ?? "", false, embed);
 
-  const parsed = parseContent(form.fields);
+  const parsed = parseContent(form.fields, site.country ?? (isIndia(request, env) ? "IN" : undefined));
   const errors: FieldErrors = parsed.ok ? {} : { ...parsed.errors };
   // Offer credits (BILLING on): a new, different, non-empty offer costs 1.
   const cfg = billingConfig(env);
-  const spend = parsed.ok ? offerSpend(site.offer, parsed.value.offer, billingOf(site).credits, cfg.on) : ({ ok: true, spend: 0 } as const);
+  // India: no offer credits (they're an AdVault-adjacent feature, hidden there), so changing the special is free.
+  const spend = parsed.ok ? offerSpend(site.offer, parsed.value.offer, billingOf(site).credits, cfg.on && !isIndia(request, env)) : ({ ok: true, spend: 0 } as const);
   if (!spend.ok) {
     errors.offer = embed
       ? "Changing your special uses 1 credit and you have none left. Keep the current special for now."

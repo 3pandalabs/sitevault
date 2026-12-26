@@ -7,7 +7,7 @@
 // such names becomes the place phishers go.
 
 import { CATEGORIES, type CategoryKey } from "./site.js";
-import { slugify } from "./util.js";
+import { asciiSlug, slugify } from "./util.js";
 
 export const MIN_LEN = 3;
 export const MAX_LEN = 40;
@@ -80,7 +80,7 @@ const CATEGORY_WORD: Partial<Record<CategoryKey, string>> = {
 export function suggestAddresses(businessName: string, category: string, city: string): string[] {
   const name = slugify(businessName);
   const word = CATEGORY_WORD[category as CategoryKey];
-  const town = slugify(city.split(",")[0] ?? "");
+  const town = asciiSlug(city.split(",")[0] ?? "");
   const out = [name];
   if (word && !name.includes(word)) out.push(slugify(name, word));
   if (town) out.push(slugify(name, town));

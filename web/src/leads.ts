@@ -67,7 +67,13 @@ export const US_TIMEZONES: { id: string; label: string }[] = [
   { id: "America/Anchorage", label: "Alaska" },
   { id: "Pacific/Honolulu", label: "Hawaii" },
 ];
-const ZONE_IDS = new Set(US_TIMEZONES.map((z) => z.id));
+/** India has one zone (no daylight saving). Offered for sites whose owner is in India (Site.country = "IN"). */
+export const INDIA_TIMEZONES: { id: string; label: string }[] = [{ id: "Asia/Kolkata", label: "India (IST)" }];
+const ZONE_IDS = new Set([...US_TIMEZONES, ...INDIA_TIMEZONES].map((z) => z.id));
+/** The zone choices to offer a site: the US list, plus IST for an Indian site (US sites see exactly what they did). */
+export function timezoneChoices(site: Pick<Site, "country">, current?: string): { id: string; label: string }[] {
+  return site.country === "IN" || current === "Asia/Kolkata" ? [...US_TIMEZONES, ...INDIA_TIMEZONES] : US_TIMEZONES;
+}
 
 // Main zone per state (a few states span two; the owner can change it).
 const STATE_ZONES: Record<string, string> = {
@@ -85,7 +91,8 @@ const STATE_ZONES: Record<string, string> = {
 };
 
 /** The site's zone from its location ("Austin, TX", "... NJ 07094"), else Eastern. */
-export function timezoneFor(site: Pick<Site, "city" | "address">): string {
+export function timezoneFor(site: Pick<Site, "city" | "address"> & { country?: "IN" }): string {
+  if (site.country === "IN") return "Asia/Kolkata";
   for (const text of [site.city, site.address ?? ""]) {
     const m = text.toUpperCase().match(/(?:^|[\s,])([A-Z]{2})(?:\s+\d{5}(?:-\d{4})?)?\s*$/);
     const zone = m ? STATE_ZONES[m[1]!] : undefined;
@@ -96,7 +103,7 @@ export function timezoneFor(site: Pick<Site, "city" | "address">): string {
 
 const NINE_TO_FIVE: TimeWindow[] = [{ start: "09:00", end: "17:00" }];
 /** Off until the owner turns it on; Mon-Fri 9-5 to start from. */
-export function defaultBooking(site: Pick<Site, "city" | "address">): BookingSettings {
+export function defaultBooking(site: Pick<Site, "city" | "address"> & { country?: "IN" }): BookingSettings {
   return {
     on: false,
     services: [],

@@ -4,6 +4,7 @@
 // prefixed sv-; all motion stops under prefers-reduced-motion. The businesses
 // in the mock sites are made up.
 import { esc } from "./util.js";
+import { advOnly } from "./region.js";
 
 const MOCK_SITES = [
   { name: "Rivera Plumbing", slug: "riveraplumbing", icon: "🔧", color: "#1d4ed8", font: "ss" },
@@ -283,7 +284,7 @@ export function statsDemo(): string {
   </div>
   <div class="sv-panel" aria-hidden="true">
     <h3>Where they found you <span class="sv-pro">Pro</span></h3>
-    ${src.map(([n, w, c], i) => `<div class="sv-src"><span>${n}</span><span><i style="width:${w}%;--d:${(0.15 * i).toFixed(2)}s"></i></span><span>${c}</span></div>`).join("")}
+    ${src.map(([n, w, c], i) => { const row = `<div class="sv-src"><span>${n}</span><span><i style="width:${w}%;--d:${(0.15 * i).toFixed(2)}s"></i></span><span>${c}</span></div>`; return n.includes("AdVault") ? advOnly(row) : row; }).join("")}
     <div class="sv-spark">${days.map((h, i) => `<i style="height:${h}%;--d:${(0.05 * i).toFixed(2)}s"></i>`).join("")}</div>
     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;font-size:.8rem;color:var(--muted)"><span>Visits, last 14 days</span><span>📞 Call and 📍 Directions taps</span></div>
     <p class="sv-ex">Example numbers.</p>

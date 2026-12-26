@@ -9,6 +9,8 @@ import {
   MAX_BOOKING_SERVICES,
   MAX_LEAD_PHOTOS,
   US_TIMEZONES,
+  INDIA_TIMEZONES,
+  timezoneChoices,
   WEEKDAYS,
   WINDOWS_PER_DAY,
   bookingOn,
@@ -173,7 +175,7 @@ ${notice ? `<p class="lead-alert" role="alert">${esc(notice)}</p>` : ""}
 ${
   dates.length
     ? `<h2 style="font-size:1.1rem">Choose a day</h2><ul class="choice-list">${dates.map((d) => `<li><a href="${esc(q(d.date))}"><span>${esc(d.label)}</span><small>${d.slots} time${d.slots === 1 ? "" : "s"} free</small></a></li>`).join("")}</ul>`
-    : `<p class="lead-alert">No free times in the next ${b.daysAhead} days. Please call <a href="${esc(telHref(site.phone))}">${esc(site.phone)}</a>.</p>`
+    : `<p class="lead-alert">No free times in the next ${b.daysAhead} days. Please call <a href="${esc(telHref(site.phone, site.country))}">${esc(site.phone)}</a>.</p>`
 }`;
 }
 
@@ -186,7 +188,7 @@ export function bookTimeBody(
   o: LeadFormOpts & { chosen?: string; notice?: string },
 ): string {
   const s = b.services[svc]!;
-  const tz = US_TIMEZONES.find((z) => z.id === b.timezone)?.label ?? "";
+  const tz = [...US_TIMEZONES, ...INDIA_TIMEZONES].find((z) => z.id === b.timezone)?.label ?? "";
   const back = `/book?${new URLSearchParams([["service", String(svc)], ...sourceParams(o.source)])}`;
   const errors = o.errors ?? {};
   return `<h1>${esc(s.name)}, ${esc(dateLabel(date, true))}</h1>${stepsLine(3)}
@@ -218,7 +220,7 @@ export function leadThanksBody(site: Site, kind: LeadKind): string {
         : `Thanks! ${site.businessName} has your request and will get back to you soon.`;
   return `<h1>${kind === "booking" ? "Request sent" : "Thank you"}</h1>
 <p class="lead-ok" role="status">${esc(msg)}</p>
-<p>Need them sooner? Call <a href="${esc(telHref(site.phone))}">${esc(site.phone)}</a>.</p>
+<p>Need them sooner? Call <a href="${esc(telHref(site.phone, site.country))}">${esc(site.phone)}</a>.</p>
 <p><a href="/">&larr; Back to ${esc(site.businessName)}</a></p>`;
 }
 
@@ -288,7 +290,7 @@ ${hidden("key", opts.key)}${opts.embed ? hidden("embed", "1") : ""}
   <p class="hint" style="margin-top:14px">When you take bookings:</p>
   ${dayRows}${err("weekly")}
   <div class="row">
-    <div class="field"><label for="timezone">Time zone</label><select id="timezone" name="timezone">${US_TIMEZONES.map((z) => `<option value="${z.id}"${(values ? values.timezone === z.id : b.timezone === z.id) ? " selected" : ""}>${esc(z.label)}</option>`).join("")}</select></div>
+    <div class="field"><label for="timezone">Time zone</label><select id="timezone" name="timezone">${timezoneChoices(site, b.timezone).map((z) => `<option value="${z.id}"${(values ? values.timezone === z.id : b.timezone === z.id) ? " selected" : ""}>${esc(z.label)}</option>`).join("")}</select></div>
     <div class="field"><label for="leadHours">Earliest booking</label>${sel("leadHours", LEAD_HOUR_CHOICES, b.leadHours, (n) => (n === 0 ? "Any time from now" : `${n} hour${n === 1 ? "" : "s"} from now`))}</div>
     <div class="field"><label for="daysAhead">How far ahead</label>${sel("daysAhead", DAYS_AHEAD_CHOICES, b.daysAhead, (n) => `Up to ${n} days`)}</div>
   </div>
