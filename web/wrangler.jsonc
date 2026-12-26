@@ -27,7 +27,8 @@
   // Daily backup: every 5 minutes 03:00-04:55 UTC. Free plan (10 ms CPU a tick),
   // so a run is a resumable state machine; it is done after the first tick today
   // and later ticks only read the state. Keep in sync with BACKUP_CRON.
-  "triggers": { "crons": ["*/5 3-4 * * *"] },
+  // "7 * * * *" = hourly Google Play refund sync (PLAY_SYNC_CRON in playBilling.ts); a no-op unless PLAY_BILLING is "on".
+  "triggers": { "crons": ["*/5 3-4 * * *", "7 * * * *"] },
   // Cloudflare Images: shrinks uploaded photos to web size (free tier covers
   // 5,000 transformations a month). Code falls back to the original if absent.
   "images": { "binding": "IMAGES" },
