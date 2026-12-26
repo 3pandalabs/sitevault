@@ -2149,6 +2149,7 @@ export function privacyPage(opts: { india?: boolean } = {}): string {
 <p>Sites, photos and visit counts are stored and served by Cloudflare, our hosting provider, in its global network. Visitors' browsers connect to Cloudflare to load your site, as with any website. Payment records are kept by Stripe. Visitor requests (quotes, call-backs, bookings) are kept by AdVault, which is run by 3PandaLabs on its own servers.</p>
 <h2>Your choices</h2>
 <p>Change anything at any time with your edit link. Your 3PandaLabs account can be deleted in AdVault (Settings, Delete account) or by emailing us; that ends your sign-in on both apps but doesn't remove your website. To have your website removed, email sitevault@3pandalabs.com with your web address: we confirm with you at the phone number on the site, then take it offline and delete its photos. If you've lost your edit link, email us too and we'll help.</p>
+<p>India and Google Play users can delete their website and its data themselves, in the app, at <code>/delete-account</code>. Everyone else can email <a href="mailto:3pandas@3pandalabs.com">3pandas@3pandalabs.com</a>.</p>
 <h2 id="delete-account">Deleting your account</h2>
 <p>SiteVault and AdVault share one 3PandaLabs account, stored by AdVault, so the account is deleted in AdVault and deleting it deletes it for both apps.</p>
 <ol>
@@ -2178,6 +2179,8 @@ export function termsPage(opts: { india?: boolean } = {}): string {
 <p>You must own or run the business, or have its permission. Everything you publish must be true and lawful, and you must have the right to use every photo. Before &amp; after photos must be real photos of your own business's work, not altered to mislead. You keep ownership of your content and give us permission to host and display it on your website.</p>
 <h2>Not allowed</h2>
 <p>Impersonating another business, misleading claims or prices, collecting passwords or payments, illegal goods or services, adult content, hate, or anything that breaks the law. Links to other websites can't be added to page text. We may remove any site that breaks these rules, without notice.</p>
+<h2>Report a site</h2>
+<p>To report a website made on SiteVault that breaks these rules, email <a href="mailto:3pandas@3pandalabs.com?subject=Report%20a%20SiteVault%20site">3pandas@3pandalabs.com</a> with its web address and the reason.</p>
 <h2>Requests and bookings</h2>
 <p>Quote requests, call-back requests and booking requests sent through your website are between you and your customer. A booking is only a request until you confirm it; we don't take payments for it or promise the time is free in your own calendar. Answer people promptly, use their details only to deal with their request, and only ask for a review from people who were really your customers.</p>
 <h2>Real estate</h2>

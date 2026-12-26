@@ -13,11 +13,17 @@ const get = async (env: Record<string, unknown>, path: string) =>
   (await worker.fetch(new Request(`${ORIGIN}${path}`) as never, env as never, ctx())).text();
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
-describe("non-India pages are byte-identical to before this change", () => {
-  // Hashes taken from the origin/main versions of privacyPage() and termsPage().
+describe("non-India pages are identical with the flags off, on, or for a US visitor", () => {
+  // DELIBERATE CHANGE (2026-12-26): /privacy and /terms bytes for everyone changed on purpose: one line on
+  // self-serve deletion (India/Google Play in-app, else email) and a "Report a site" section in the Terms.
+  // The hashes below are of those new non-India versions; the original origin/main hashes were
+  // 5a343fd0...c58d (privacy) and 37742be2...efc6 (terms).
   it("default render", () => {
-    expect(sha(privacyPage())).toBe("5a343fd0d3218fdb2d9e542bda83969d952d50fc887011052284de17a4e9c58d");
-    expect(sha(termsPage())).toBe("37742be23b4f7fd29f1c2b4a047fa708c73ce3e430783550d95cc12791b7efc6");
+    expect(sha(privacyPage())).toBe("f2ba5765a0bcf12359666dc409c1ef85cb68f39fec42e07647fa0004d8228950");
+    expect(sha(termsPage())).toBe("8e22b6ed422657fb32ea17dcba181ba87536e59ecbf4c65de2f1357ca5344d3d");
+    expect(privacyPage()).toContain("India and Google Play users can delete their website and its data themselves");
+    expect(privacyPage()).toContain("mailto:3pandas@3pandalabs.com");
+    expect(termsPage()).toContain("<h2>Report a site</h2>");
     expect(privacyPage({ india: false })).toBe(privacyPage());
     expect(termsPage({ india: false })).toBe(termsPage());
   });
