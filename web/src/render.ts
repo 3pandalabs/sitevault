@@ -153,7 +153,7 @@ const icon = (n: keyof typeof ICONS) =>
 /** The hero, per template. `headline` may be empty; `eyebrow` is the category. */
 function buildHero(
   template: TemplateKey,
-  o: { eyebrow: string; name: string; headline: string; hero?: string; phone: string; pingCall: string },
+  o: { eyebrow: string; name: string; headline: string; hero?: string; phone: string; pingCall: string; country?: "IN" },
 ): string {
   // Category label intentionally not shown in the hero (owner's name leads).
   const eyebrow = "";
@@ -167,7 +167,7 @@ function buildHero(
   // the base family (e.g. "hero split bento"). Base families carry one class.
   const cls = family + (template !== family ? ` ${template}` : "");
   if (family === "split") {
-    const cta = `<a class="btn primary hero-cta" href="${esc(telHref(o.phone))}"${o.pingCall}>Call ${esc(o.phone)}</a>`;
+    const cta = `<a class="btn primary hero-cta" href="${esc(telHref(o.phone, o.country))}"${o.pingCall}>Call ${esc(o.phone)}</a>`;
     return `<div class="hero ${cls}${o.hero ? "" : " noimg"}">
   <div class="hero-text">${eyebrow}${h1}${p}${cta}</div>
   ${o.hero ? `<div class="hero-img"${bg}>${heroImg(o.hero, o.name)}</div>` : ""}
@@ -787,7 +787,7 @@ export function renderSite(site: Site, ctx: RenderContext): string {
       ${allLocations
         .map(
           (l, i) =>
-            `<li><h3>${esc(l.name || (i === 0 ? site.businessName : `Location ${i + 1}`))}</h3><address>${esc(l.address)}</address><div class="loc-actions"><a class="btn primary small" href="${esc(telHref(l.phone))}">${icon("phone")}${esc(l.phone)}</a><a class="btn ghost small" href="${esc(mapsHref(`${site.businessName} ${l.address}`))}" target="_blank" rel="noopener">${icon("pin")}Directions</a></div></li>`,
+            `<li><h3>${esc(l.name || (i === 0 ? site.businessName : `Location ${i + 1}`))}</h3><address>${esc(l.address)}</address><div class="loc-actions"><a class="btn primary small" href="${esc(telHref(l.phone, site.country))}">${icon("phone")}${esc(l.phone)}</a><a class="btn ghost small" href="${esc(mapsHref(`${site.businessName} ${l.address}`))}" target="_blank" rel="noopener">${icon("pin")}Directions</a></div></li>`,
         )
         .join("\n      ")}
     </ul>
@@ -880,14 +880,14 @@ ${ctx.nonce ? `<script nonce="${ctx.nonce}">document.documentElement.className+=
   <div class="wrap">
     <a class="name" href="${esc(ctx.siteUrl)}">${esc(site.businessName)}</a>
     <div class="hactions">
-      <a class="btn primary small" href="${esc(telHref(site.phone))}"${ping("call")}>${icon("phone")}Call</a>
-      <a class="btn ghost small" href="${esc(smsHref(site.phone))}">${icon("chat")}Text</a>
+      <a class="btn primary small" href="${esc(telHref(site.phone, site.country))}"${ping("call")}>${icon("phone")}Call</a>
+      <a class="btn ghost small" href="${esc(smsHref(site.phone, site.country))}">${icon("chat")}Text</a>
       ${multiLocation ? `<a class="btn ghost small" href="#locations">${icon("pin")}Locations</a>` : where ? `<a class="btn ghost small" href="${esc(mapsHref(`${site.businessName} ${where}`))}" target="_blank" rel="noopener"${ping("directions")}>${icon("pin")}Directions</a>` : ""}
     </div>
   </div>
 </header>
 <main id="main">
-${buildHero(template, { eyebrow: cat.label, name: site.businessName, headline: headline(site), hero, phone: site.phone, pingCall: ping("call") })}
+${buildHero(template, { eyebrow: cat.label, name: site.businessName, headline: headline(site), hero, phone: site.phone, pingCall: ping("call"), country: site.country })}
 ${site.offer ? `<p class="offer"><span class="offer-marquee">${esc(site.offer)}</span></p>` : ""}
 ${video}
 ${services}
@@ -909,7 +909,7 @@ ${leadSections.quote}
     <p class="kicker">Get in touch</p>
     <h2 id="contact-h">Contact</h2>
     <div class="facts">
-      <div><h3>${icon("phone")}Phone</h3><p><a href="${esc(telHref(site.phone))}"${ping("call")}>${esc(site.phone)}</a></p></div>
+      <div><h3>${icon("phone")}Phone</h3><p><a href="${esc(telHref(site.phone, site.country))}"${ping("call")}>${esc(site.phone)}</a></p></div>
       ${site.email ? `<div><h3>${icon("mail")}Email</h3><p><a href="mailto:${esc(site.email)}">${esc(site.email)}</a></p></div>` : ""}
       ${site.serviceArea ? `<div><h3>${icon("pin")}Areas we serve</h3><p>${esc(site.serviceArea)}</p></div>` : ""}
     </div>
@@ -926,8 +926,8 @@ ${leadSections.quote}
 </footer>
 ${locationsPopup}
 <nav class="callbar" aria-label="Quick contact">
-  <a class="btn primary" href="${esc(telHref(site.phone))}"${ping("call")}>Call</a>
-  <a class="btn ghost" href="${esc(smsHref(site.phone))}">Text</a>
+  <a class="btn primary" href="${esc(telHref(site.phone, site.country))}"${ping("call")}>Call</a>
+  <a class="btn ghost" href="${esc(smsHref(site.phone, site.country))}">Text</a>
   ${multiLocation ? `<a class="btn ghost" href="#locations">Locations</a>` : where ? `<a class="btn ghost" href="${esc(mapsHref(`${site.businessName} ${where}`))}" target="_blank" rel="noopener"${ping("directions")}>Directions</a>` : ""}
 </nav>
 ${ctx.nonce ? `<script nonce="${ctx.nonce}">${SITE_JS}</script>` : ""}
@@ -985,7 +985,7 @@ export function renderPolicyPage(site: Site, kind: PolicyKind, ctx: RenderContex
   <div class="wrap">
     <a class="name" href="${esc(ctx.siteUrl)}">${esc(site.businessName)}</a>
     <div class="hactions">
-      <a class="btn primary small" href="${esc(telHref(site.phone))}">Call</a>
+      <a class="btn primary small" href="${esc(telHref(site.phone, site.country))}">Call</a>
     </div>
   </div>
 </header>
@@ -1036,7 +1036,7 @@ ${LEAD_CSS}</style>
   <div class="wrap">
     <a class="name" href="${esc(ctx.siteUrl)}">${esc(site.businessName)}</a>
     <div class="hactions">
-      <a class="btn primary small" href="${esc(telHref(site.phone))}">Call</a>
+      <a class="btn primary small" href="${esc(telHref(site.phone, site.country))}">Call</a>
     </div>
   </div>
 </header>
@@ -1069,7 +1069,7 @@ export function renderHold(site: Site, kind: "paused" | "unpublished"): string {
     kind === "paused"
       ? `<h1>${esc(site.businessName)}</h1>
     <p>This site is paused.</p>
-    <p><a class="btn" href="${esc(telHref(site.phone))}">Call ${esc(site.phone)}</a></p>`
+    <p><a class="btn" href="${esc(telHref(site.phone, site.country))}">Call ${esc(site.phone)}</a></p>`
       : `<h1>This site isn't published yet</h1>
     <p>Check back soon.</p>`;
   return `<!doctype html>

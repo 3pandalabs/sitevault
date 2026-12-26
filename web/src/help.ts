@@ -24,7 +24,15 @@ const MINE = { label: "My website", href: "/account" };
 const BUILD = { label: "Build my website", href: "/new" };
 const fmt = (d: Date) => d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
 
-export function helpTopics(cfg: BillingConfig, now: Date): HelpTopic[] {
+/** Topics about AdVault or its offer credits: left out for India (region.ts). */
+const INDIA_HIDDEN_TOPICS = new Set(["offer", "advault", "ads"]);
+
+export function helpTopics(cfg: BillingConfig, now: Date, india = false): HelpTopic[] {
+  const topics = allTopics(cfg, now);
+  return india ? topics.filter((t) => !INDIA_HIDDEN_TOPICS.has(t.id)) : topics;
+}
+
+function allTopics(cfg: BillingConfig, now: Date): HelpTopic[] {
   const festive = cfg.on && festiveOpen(cfg, now) ? fmt(endOf(cfg.festiveUntil!)) : null;
   const price = !cfg.on
     ? "SiteVault is free during early access."

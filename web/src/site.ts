@@ -68,6 +68,15 @@ export const SERVICE_TEMPLATES: Record<CategoryKey, string> = {
  * labels match what the customer site's schedule renders; the owner adjusts or
  * clears it, and it's kept once touched.
  */
+/** Placeholder-style examples for owners in India (hours Mon-Sat, Sunday often off). */
+export const HOURS_EXAMPLE_IN = "Mon-Sat 10am-8pm\nSun closed";
+export const PHONE_EXAMPLE = "(201) 555-0100";
+export const PHONE_EXAMPLE_IN = "+91 98765 43210";
+/** The phone example for a region, used in the validation messages. */
+export function phoneExample(region?: "IN"): string {
+  return region === "IN" ? PHONE_EXAMPLE_IN : PHONE_EXAMPLE;
+}
+
 export const HOURS_TEMPLATE = [
   "Monday: 9:00 am - 5:00 pm",
   "Tuesday: 9:00 am - 5:00 pm",
@@ -146,6 +155,8 @@ export type PolicyKind = "privacy" | "accessibility" | "cookies" | "terms";
 
 export type Site = SiteContent & {
   slug: string;
+  /** "IN" when the owner built the site from India (set once, at creation, while INDIA_MODE is on). Absent = US behaviour. */
+  country?: "IN";
   photos: string[];
   /**
    * Made by a 3PandaLabs admin for testing: may share a phone number with
@@ -711,6 +722,7 @@ export function locationsToText(locations: Location[] | undefined): string {
 /** Validate form fields into SiteContent, or field-level errors. */
 export function parseContent(
   fields: Record<string, unknown>,
+  region?: "IN",
 ): { ok: true; value: SiteContent } | { ok: false; errors: FieldErrors } {
   const errors: FieldErrors = {};
   const get = (k: string) => text(fields[k]);
@@ -793,7 +805,7 @@ export function parseContent(
     if (loc.name.length > MAX_LOCATION_NAME || loc.address.length > MAX_LOCATION_ADDRESS) {
       errors.locations = `Keep each location's name under ${MAX_LOCATION_NAME} and address under ${MAX_LOCATION_ADDRESS} characters.`;
     } else if (d.length < 7 || d.length > 15 || /[^\d\s()+.-]/.test(loc.phone)) {
-      errors.locations = "Give each location a valid phone, like (201) 555-0100.";
+      errors.locations = `Give each location a valid phone, like ${phoneExample(region)}.`;
     } else if (LINK_PATTERN.test(loc.name) || LINK_PATTERN.test(loc.address)) {
       errors.locations = "Links aren't allowed here.";
     }
@@ -801,7 +813,7 @@ export function parseContent(
 
   const digits = phone.replace(/\D/g, "");
   if (phone && (digits.length < 7 || digits.length > 15 || /[^\d\s()+.-]/.test(phone))) {
-    errors.phone = "Enter a phone number, like (201) 555-0100.";
+    errors.phone = `Enter a phone number, like ${phoneExample(region)}.`;
   }
   const fb = parseSocialLink("facebook", fields.facebookUrl);
   if (!fb.ok) errors.facebookUrl = fb.error;
