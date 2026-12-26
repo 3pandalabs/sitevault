@@ -5,7 +5,8 @@
 //   d1/<database>/<YYYY-MM-DD>.jsonl.gz      { type: "schema", name, sql } then { type: "row", table, row }
 //   r2-inventory/<YYYY-MM-DD>.jsonl.gz       every object in sitevault-photos: { key, size, etag, uploaded }
 //   photos/<key>                             a second copy of each customer-site file (`sites/` only),
-//                                            copied once when it is new; NEVER deleted by this job
+//                                            copied once when it is new; deleted ONLY for sites the owner/admin deleted
+//                                            (see "deleted:" tombstones below), never anything else
 // Dated files older than RETENTION_DAYS are deleted at the end of each run.
 //
 // The account is on the Workers FREE plan: a cron invocation gets ~10 ms of CPU
@@ -50,6 +51,17 @@ const DATED_PREFIXES = ["kv/", "d1/", "r2-inventory/"];
 /** Customer-site files worth a second copy. drafts/ live 1 hour, leads/ are deleted after 90 days (privacy page), addr/ are reservations. */
 const COPY_PREFIX = "sites/";
 
+/**
+ * Deleting a site (index.ts purgeSite) writes `deleted:<slug>` into KV. The
+ * retention step then removes `photos/sites/<slug>/` from the backup bucket and
+ * the tombstone, unless a site has since re-used the address (then it only
+ * drops the tombstone). Only tombstoned slugs are ever touched, so live sites'
+ * photo copies cannot be lost.
+ */
+export const DELETED_PREFIX = "deleted:";
+export const DELETED_TTL_SECONDS = 45 * 86400;
+const TOMBSTONES_PER_RUN = 20;
+
 const KV_NAMESPACES: Array<keyof Pick<BackupEnv, "SITES">> = ["SITES"];
 const D1_NAME = "sitevault-stats";
 
@@ -65,6 +77,7 @@ export interface RunState {
   r2: { cursor: string | null; offset: number; seq: number; objects: number; bytes: number; copied: number; copiedBytes: number };
   files: Record<string, number>;
   deleted: number;
+  photosPurged?: number;
   errors: number;
   lastError: string | null;
   failed: boolean;
@@ -303,7 +316,7 @@ async function stepFinalize(b: R2Bucket, s: RunState, budget: Budget) {
 }
 
 /** Deletes dated exports older than RETENTION_DAYS. Only under DATED_PREFIXES, never photos/. */
-async function stepRetention(b: R2Bucket, s: RunState, budget: Budget, now: Date) {
+async function stepRetention(env: BackupEnv, b: R2Bucket, s: RunState, budget: Budget, now: Date) {
   const cutoff = ymd(new Date(now.getTime() - RETENTION_DAYS * 86400_000));
   const old: string[] = [];
   for (const prefix of DATED_PREFIXES) {
@@ -323,7 +336,38 @@ async function stepRetention(b: R2Bucket, s: RunState, budget: Budget, now: Date
     budget.ops -= 1;
   }
   s.deleted = old.length;
+  await purgeDeletedSitePhotos(env, b, s, budget);
   s.phase = "done";
+}
+
+async function purgeDeletedSitePhotos(env: BackupEnv, b: R2Bucket, s: RunState, budget: Budget) {
+  const tombs = await env.SITES.list({ prefix: DELETED_PREFIX, limit: TOMBSTONES_PER_RUN });
+  budget.ops -= 1;
+  for (const t of tombs.keys) {
+    if (budget.ops < 20) break; // finish the rest tomorrow (tombstones live 45 days)
+    const slug = t.name.slice(DELETED_PREFIX.length);
+    if (!/^[a-z0-9-]{1,63}$/.test(slug)) {
+      await env.SITES.delete(t.name);
+      continue;
+    }
+    if ((await env.SITES.get(`site:${slug}`)) === null && (await env.SITES.get(`alias:${slug}`)) === null) {
+      const prefix = `photos/${COPY_PREFIX}${slug}/`;
+      let cursor: string | undefined;
+      do {
+        const page = await b.list({ prefix, cursor });
+        budget.ops -= 1;
+        const keys = page.objects.map((o) => o.key);
+        for (let i = 0; i < keys.length; i += 1000) {
+          await b.delete(keys.slice(i, i + 1000));
+          budget.ops -= 1;
+        }
+        s.photosPurged = (s.photosPurged ?? 0) + keys.length;
+        cursor = page.truncated ? page.cursor : undefined;
+      } while (cursor);
+    }
+    budget.ops -= 1;
+    await env.SITES.delete(t.name);
+  }
 }
 
 async function page(env: BackupEnv, title: string, message: string) {
@@ -353,6 +397,7 @@ export function summary(s: RunState) {
     photosCopiedBytes: s.r2.copiedBytes,
     files: s.files,
     deletedOld: s.deleted,
+    photosPurged: s.photosPurged ?? 0,
     notes: s.notes,
     lastError: s.lastError,
   };
@@ -389,7 +434,7 @@ export async function backupTick(env: BackupEnv, now: Date, lastTick = false): P
       else if (s.phase === "d1") await stepD1(env, b, s, budget);
       else if (s.phase === "r2") await stepR2(env, b, s, budget);
       else if (s.phase === "finalize") await stepFinalize(b, s, budget);
-      else if (s.phase === "retention") await stepRetention(b, s, budget, now);
+      else if (s.phase === "retention") await stepRetention(env, b, s, budget, now);
     }
     s.errors = 0;
   } catch (err) {

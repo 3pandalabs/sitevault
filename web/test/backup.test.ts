@@ -72,14 +72,21 @@ function memKv(n: number) {
   for (let i = 0; i < n; i++) data.set(`site:s${String(i).padStart(4, "0")}`, { value: JSON.stringify({ i }), metadata: { status: "live" } });
   return {
     data,
-    async list({ cursor, limit = 1000 }: { cursor?: string; limit?: number }) {
-      const all = [...data.keys()].sort();
+    async put(key: string, value: string) {
+      data.set(key, { value });
+    },
+    async delete(key: string) {
+      data.delete(key);
+    },
+    async list({ cursor, limit = 1000, prefix = "" }: { cursor?: string; limit?: number; prefix?: string }) {
+      const all = [...data.keys()].filter((k) => k.startsWith(prefix)).sort();
       const start = cursor ? Number(cursor) : 0;
       const keys = all.slice(start, start + limit).map((name) => ({ name, metadata: data.get(name)!.metadata }));
       const done = start + limit >= all.length;
       return { keys, list_complete: done, cursor: done ? undefined : String(start + limit) };
     },
-    async get(keys: string[]) {
+    async get(keys: string[] | string) {
+      if (typeof keys === "string") return data.get(keys)?.value ?? null;
       return new Map(keys.map((k) => [k, data.get(k)?.value ?? null]));
     },
   };
@@ -187,6 +194,27 @@ describe("daily backup", () => {
     expect(backups.data.has("d1/sitevault-stats/2026-10-31.jsonl.gz")).toBe(true);
     expect(backups.data.has("kv/SITES/2026-11-28.jsonl.gz")).toBe(true);
     expect(backups.data.has("photos/sites/gone/old.jpg")).toBe(true);
+  });
+
+  it("purges the photo copies of deleted (tombstoned) sites only, never live sites' or re-used addresses'", async () => {
+    const { env, backups, setNow } = setup(3, 2);
+    const kv = (env as unknown as { SITES: ReturnType<typeof memKv> }).SITES;
+    setNow(new Date("2026-11-28T10:00:00Z"));
+    for (const k of ["photos/sites/gone/a.jpg", "photos/sites/gone/b.jpg", "photos/sites/reused/a.jpg", "photos/sites/s0001/a.jpg", "photos/sites/other/a.jpg"]) await backups.put(k, "x");
+    await kv.put("deleted:gone", "2026-11-27T00:00:00Z");
+    await kv.put("deleted:reused", "2026-11-27T00:00:00Z");
+    await kv.put("site:reused", "{}"); // the address was taken again by a new site
+    const start = new Date("2026-11-29T03:00:00Z");
+    const s = await runDay(env, start);
+    expect(s?.phase).toBe("done");
+    expect(s!.photosPurged).toBe(2);
+    expect(backups.data.has("photos/sites/gone/a.jpg")).toBe(false);
+    expect(backups.data.has("photos/sites/gone/b.jpg")).toBe(false);
+    expect(backups.data.has("photos/sites/reused/a.jpg")).toBe(true);
+    expect(backups.data.has("photos/sites/s0001/a.jpg")).toBe(true); // live site untouched
+    expect(backups.data.has("photos/sites/other/a.jpg")).toBe(true); // no tombstone, untouched
+    expect(kv.data.has("deleted:gone")).toBe(false);
+    expect(kv.data.has("deleted:reused")).toBe(false);
   });
 
   it("pages ops after three failed ticks in a row", async () => {
