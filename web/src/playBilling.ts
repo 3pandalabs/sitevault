@@ -125,6 +125,30 @@ async function putRec(env: KvEnv, hash: string, rec: TokenRecord, ttl?: number):
   });
 }
 
+/**
+ * Account deletion: remove every purchase-token record held for a site (the
+ * token index entries). Matches on the slug in the key metadata, falling back
+ * to the record for entries without it. Returns how many were deleted. Google
+ * keeps its own records; deleting does not refund anything.
+ */
+export async function deletePlayTokensForSite(env: { SITES: KVNamespace }, slug: string): Promise<number> {
+  let n = 0;
+  let cursor: string | undefined;
+  do {
+    const page: KVNamespaceListResult<{ slug?: string }> = await env.SITES.list({ prefix: "play:tok:", ...(cursor ? { cursor } : {}) });
+    for (const k of page.keys) {
+      let mine = k.metadata?.slug === slug;
+      if (!k.metadata?.slug) mine = (await env.SITES.get<TokenRecord>(k.name, "json"))?.slug === slug;
+      if (mine) {
+        await env.SITES.delete(k.name);
+        n++;
+      }
+    }
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+  return n;
+}
+
 // ---------------------------------------------------------------------------
 // POST /api/billing/play/verify   {slug, key?, productId, purchaseToken}
 
