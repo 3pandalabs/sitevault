@@ -39,6 +39,7 @@
 //   HEAD on any GET route answers like the GET with no body and no side
 //        effects (no visit counted, a /done handoff isn't used up)
 //   POST /api/billing/checkout     Stripe Checkout (edit key in the form; BILLING on)
+//   POST /api/billing/play/verify India Google Play purchase (PLAY_BILLING on): JSON {slug,key?,productId,purchaseToken}
 //   POST /api/billing/portal       Stripe billing portal (edit key in the form)
 //   POST /webhooks/stripe          Stripe events (signature-checked; metadata.app = sitevault only)
 //   POST <slug>.<SITES_DOMAIN>/t/<call|directions|offer>   tap counter (HTML ping), 204
@@ -178,6 +179,8 @@ import { DRAFT_ID, HANDOFF_JTI_TTL_SECONDS, allowEmbedFraming, verifyCreateHando
 import { ADVAULT_WEB_ORIGIN, SIGNIN_NONCE_TTL_SECONDS, mintSigninToken, safeLocalPath, verifySigninToken } from "./signin.js";
 import { DRAFT_TTL_MS, draftExpired, draftFileKeys, draftPrefill, loadDraft, saveDraft, type Draft, type DraftFile } from "./drafts.js";
 import { esc, randomKey, safeEqual, sha256Hex, slugify } from "./util.js";
+import type { PlayEnv } from "./play.js";
+import { PLAY_SYNC_CRON, playMetrics, playSync, playVerify } from "./playBilling.js";
 import {
   IDEM_RE,
   LEAD_STATUSES,
@@ -216,7 +219,7 @@ import { qrSvg } from "./qr.js";
 import { backupTick, isLastTick } from "./backup.js";
 import { MAX_LEN, MAX_RENAMES, addressProblem, normaliseAddress, suggestAddresses } from "./address.js";
 
-export interface Env {
+export interface Env extends PlayEnv {
   SITES: KVNamespace;
   PHOTOS: R2Bucket;
   /** Cloudflare Images binding: shrinks uploads to web size. Optional at runtime. */
@@ -272,6 +275,11 @@ export default {
   /** Daily backup (backup.ts): BACKUP_CRON fires every 5 minutes 03:00-04:55 UTC; each tick does a bounded chunk. */
   async scheduled(controller: ScheduledController, env: Env): Promise<void> {
     const now = new Date(controller.scheduledTime);
+    // Hourly Google Play refund sync (playBilling.ts); inert unless PLAY_BILLING = "on".
+    if (controller.cron === PLAY_SYNC_CRON) {
+      await playSync(env, { loadSite: (slug) => loadSite(env, slug), saveSite: (site) => saveSite(env, site), now: () => now });
+      return;
+    }
     await backupTick(env, now, isLastTick(now));
   },
 } satisfies ExportedHandler<Env>;
@@ -638,6 +646,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, head = f
     if (path === "/api/embed/sites") return embedCreate(request, env);
     // TODO(android-payments): no payments from inside the Android app (app.ts).
     if ((path === "/api/billing/checkout" || path === "/api/billing/portal") && isAppRequest(request)) return appPaymentsBlocked();
+    // India in-app purchase (Google Play): allowed in the app by design; 404 unless PLAY_BILLING = "on".
+    if (path === "/api/billing/play/verify")
+      return playVerify(request, env, { authorize: (slug, key) => authorize(env, slug, key, request), loadSite: (slug) => loadSite(env, slug), saveSite: (site) => saveSite(env, site) });
     if (path === "/api/billing/checkout") return billingCheckout(request, env);
     if (path === "/api/billing/portal") return billingPortal(request, env);
     if (path === "/webhooks/stripe") return stripeWebhook(request, env, ctx);
@@ -3554,6 +3565,8 @@ async function metrics(request: Request, env: Env): Promise<Response> {
     database: null,
     // Ambassador referral program (ambassador.ts): per code, counts only.
     referrals: await referralMetrics(env.STATS, Date.now()),
+    // Google Play purchases (India), playBilling.ts: counts only.
+    play: await playMetrics(env),
     program: { points: { qualified: AMBASSADOR_POINTS, ...ACTION_POINTS } },
   });
 }
