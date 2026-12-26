@@ -180,7 +180,7 @@ import { DRAFT_ID, HANDOFF_JTI_TTL_SECONDS, allowEmbedFraming, verifyCreateHando
 import { ADVAULT_WEB_ORIGIN, SIGNIN_NONCE_TTL_SECONDS, mintSigninToken, safeLocalPath, verifySigninToken } from "./signin.js";
 import { DRAFT_TTL_MS, draftExpired, draftFileKeys, draftPrefill, loadDraft, saveDraft, type Draft, type DraftFile } from "./drafts.js";
 import { esc, randomKey, safeEqual, sha256Hex, slugify } from "./util.js";
-import type { PlayEnv } from "./play.js";
+import { playEnabled, type PlayEnv } from "./play.js";
 import { PLAY_SYNC_CRON, playMetrics, playSync, playVerify } from "./playBilling.js";
 import {
   IDEM_RE,
@@ -549,7 +549,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, head = f
       // One website per account (admins excepted): an owner who has one goes to it.
       if (me && !isAdminEmail(env, me.email) && (await accountSites(env, me)).length > 0)
         return Response.redirect(`${env.PUBLIC_ORIGIN}/account`, 302);
-      return builder(env, { kind: "new", account: me, admin: me ? isAdminEmail(env, me.email) : false, publishesNow: newSitePublishes(env, me) });
+      return builder(env, { kind: "new", account: me, admin: me ? isAdminEmail(env, me.email) : false, publishesNow: newSitePublishes(env, me), ...regionOf(request, env) });
     }
     if (path === "/login" || path === "/signup") {
       if (await currentAccount(env.SITES, request)) return Response.redirect(`${env.PUBLIC_ORIGIN}/account`, 302);
@@ -568,7 +568,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, head = f
       const account = await currentAccount(env.SITES, request);
       return html(contactPage({ signedIn: account !== null, values: { email: shownEmail(account?.email) ?? "" } }));
     }
-    if (path === "/faq") return html(faqPage(helpTopics(billingConfig(env), new Date(), isIndia(request, env)), (await currentAccount(env.SITES, request)) !== null));
+    if (path === "/faq") return html(faqPage(helpTopics(billingConfig(env), new Date(), isIndia(request, env), playEnabled(env)), (await currentAccount(env.SITES, request)) !== null));
     if (path === "/robots.txt") return new Response(`User-agent: *\nDisallow: /edit/\nDisallow: /api/\nDisallow: /admin\nDisallow: /account\n\nSitemap: ${env.PUBLIC_ORIGIN}/sitemap.xml\n`, { headers: { "content-type": "text/plain" } });
     if (path === "/sitemap.xml") {
       const urls = SITEMAP_PATHS.map((p) => `<url><loc>${esc(env.PUBLIC_ORIGIN + p)}</loc></url>`).join("");
@@ -590,7 +590,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, head = f
       return new Response(JSON.stringify(ASSET_LINKS), { headers: { "content-type": "application/json", "cache-control": "public, max-age=3600" } });
     }
     if (path === "/helper.js") {
-      const topics = helpTopics(billingConfig(env), new Date(), isIndia(request, env));
+      const topics = helpTopics(billingConfig(env), new Date(), isIndia(request, env), playEnabled(env));
       const starters = STARTERS.map((id) => topics.find((t) => t.id === id)!).map(({ id, q }) => ({ id, q }));
       return new Response(helperScript(starters), { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=3600", "x-content-type-options": "nosniff" } });
     }
@@ -1215,6 +1215,9 @@ async function done(request: Request, env: Env, handoff: string, consume = true)
   return res;
 }
 
+/** `{ region: "IN" }` for an Indian request (builder placeholders/hints), else nothing so other output is unchanged. */
+const regionOf = (request: Request, env: Env): { region?: "IN" } => (isIndia(request, env) ? { region: "IN" } : {});
+
 function builder(_env: Env, mode: Parameters<typeof builderPage>[0], errors?: FieldErrors, values?: Record<string, string>, status = 200): Response {
   const n = nonce();
   const res = html(builderPage(mode, n, errors, values, _env.SITES_DOMAIN ?? null), status, n);
@@ -1344,7 +1347,7 @@ async function editPage(request: Request, env: Env, slug: string, key: string, j
   const site = await finalizeCheckoutOnReturn(request, env, authed);
   const signedIn = Boolean(await currentAccount(env.SITES, request));
   const bookingsSaved = new URL(request.url).searchParams.get("bk") === "1";
-  return builder(env, { ...(await editMode(env, site, key, justPaid)), signedIn, saved, ...(bookingsSaved ? { bookings: { saved: true } } : {}) });
+  return builder(env, { ...(await editMode(env, site, key, justPaid)), signedIn, saved, ...regionOf(request, env), ...(bookingsSaved ? { bookings: { saved: true } } : {}) });
 }
 
 /**
@@ -2362,7 +2365,7 @@ async function helpAnswer(request: Request, env: Env): Promise<Response> {
   } catch {
     return json({ error: "bad_json" }, 400);
   }
-  const topics = helpTopics(billingConfig(env), new Date(), isIndia(request, env));
+  const topics = helpTopics(billingConfig(env), new Date(), isIndia(request, env), playEnabled(env));
   const found =
     typeof body.id === "string" ? topics.filter((t) => t.id === body.id) : typeof body.q === "string" ? matchTopics(body.q.slice(0, 300), topics) : [];
   const [t, ...more] = found;
@@ -3123,7 +3126,7 @@ async function deletePhotos(env: Env, keys: string[]): Promise<void> {
 
 /** Error reply: JSON for the script, a re-rendered form otherwise. */
 function rejected(request: Request, env: Env, mode: Parameters<typeof builderPage>[0], errors: FieldErrors, fields: Record<string, string>, status = 400): Response {
-  return wantsJson(request) ? json({ ok: false, errors }, status) : builder(env, mode, errors, fields, status);
+  return wantsJson(request) ? json({ ok: false, errors }, status) : builder(env, { ...mode, ...regionOf(request, env) }, errors, fields, status);
 }
 
 async function rateLimited(request: Request, env: Env): Promise<boolean> {

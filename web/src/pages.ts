@@ -9,6 +9,8 @@ import {
   BEFORE_AFTER_FIELDS,
   CATEGORIES,
   HOURS_TEMPLATE,
+  HOURS_EXAMPLE_IN,
+  phoneExample,
   MAX_BEFORE_AFTER,
   MAX_LOCATIONS,
   INSURANCE_CATEGORIES,
@@ -529,8 +531,10 @@ export type FormMode =
       embedDraft?: EmbedDraftView;
       /** Creating puts the site live at once (billing off, an admin, or an AdVault site with nothing to pay). */
       publishesNow?: boolean;
+      /** "IN" for an Indian request: Indian hours/phone examples. Unset everywhere else. */
+      region?: "IN";
     }
-  | { kind: "edit"; site: Site; key: string; photoUrl: (k: string) => string; billing?: BillingView; visitors?: VisitorsView; pendingReviews?: Review[]; signedIn?: boolean; siteUrl?: string; admin?: boolean; embed?: boolean; saved?: boolean;
+  | { kind: "edit"; region?: "IN"; site: Site; key: string; photoUrl: (k: string) => string; billing?: BillingView; visitors?: VisitorsView; pendingReviews?: Review[]; signedIn?: boolean; siteUrl?: string; admin?: boolean; embed?: boolean; saved?: boolean;
       /** The "Bookings, quotes & reviews" form: just saved, or its errors + what was typed. */
       bookings?: { saved?: boolean; errors?: Record<string, string>; values?: Record<string, string> } };
 
@@ -1133,6 +1137,7 @@ export function builderPage(
   domain: string | null = null,
 ): string {
   const site = mode.kind === "edit" ? mode.site : null;
+  const inRegion = mode.region === "IN";
   // Inside AdVault's "Your website": no SiteVault chrome, billing or upsell
   // (AdVault covers AdVault-made sites), and saves come back here.
   const embed = (mode.kind === "edit" && Boolean(mode.embed)) || (mode.kind === "new" && Boolean(mode.embedDraft));
@@ -1246,7 +1251,7 @@ ${draft ? `<input type="hidden" name="draft" value="${esc(draft.id)}">` : ""}
   <div class="field"><label for="businessName">Business name</label><input type="text" id="businessName" name="businessName" maxlength="80" required value="${v("businessName", site?.businessName)}" autocomplete="organization">${sg("businessName")}${e("businessName")}</div>
   ${addressField}
   <div class="row">
-    <div class="field"><label for="phone">Phone</label><input type="tel" id="phone" name="phone" maxlength="24" required value="${v("phone", site?.phone)}" autocomplete="tel" placeholder="(201) 555-0100">${e("phone")}</div>
+    <div class="field"><label for="phone">Phone</label><input type="tel" id="phone" name="phone" maxlength="24" required value="${v("phone", site?.phone)}" autocomplete="tel" placeholder="${phoneExample(mode.region)}">${e("phone")}</div>
     <div class="field"><label for="city">Town or city <span class="hint">Needed unless you add a street address below.</span></label><input type="text" id="city" name="city" maxlength="60" value="${v("city", site?.city)}" placeholder="Secaucus, NJ">${sg("city")}${e("city")}</div>
   </div>
   <div class="row">
@@ -1279,7 +1284,7 @@ ${draft ? `<input type="hidden" name="draft" value="${esc(draft.id)}">` : ""}
       : ""
   }</span></label><input type="text" id="offer" name="offer" maxlength="160" value="${v("offer", site?.offer ?? "")}" placeholder="Spring cleanup from $149, this month only">${sg("offer")}${e("offer")}${mode.kind === "edit" ? advaultOfferLink(mode.site, mode.embed) : ""}</div>
   <div class="field"><label for="services">Services and prices <span class="hint">Optional. One per line, price after a dash.</span></label><textarea id="services" name="services" placeholder="Lawn mowing - from $35&#10;Spring cleanup - $149&#10;Hedge trimming">${v("services", site ? servicesToText(site.services) : "")}</textarea>${sg("services")}${e("services")}</div>
-  <div class="field"><label for="hours">Opening hours <span class="hint">Optional</span></label><textarea id="hours" name="hours" placeholder="Mon-Fri 8am-6pm&#10;Sat 9am-2pm&#10;Sun closed">${v("hours", site?.hours ?? "")}</textarea>${sg("hours")}${e("hours")}</div>
+  <div class="field"><label for="hours">Opening hours <span class="hint">Optional</span></label><textarea id="hours" name="hours" placeholder="${inRegion ? esc(HOURS_EXAMPLE_IN).replace(/\n/g, "&#10;") : "Mon-Fri 8am-6pm&#10;Sat 9am-2pm&#10;Sun closed"}">${v("hours", site?.hours ?? "")}</textarea>${sg("hours")}${e("hours")}</div>
   <div class="field"><label for="about">About your business <span class="hint">Optional. A few sentences in your own words.</span></label><textarea id="about" name="about" maxlength="1200">${v("about", site?.about)}</textarea>${sg("about")}${e("about")}</div>
 </fieldset>
 <fieldset><legend>Photos &amp; video</legend>
@@ -1362,7 +1367,7 @@ ${tabbed && mode.kind === "edit" ? ownerTabsTail(mode) : ""}
     signedIn: mode.kind === "new" ? Boolean(mode.account) : Boolean(mode.signedIn),
     noindex: mode.kind === "edit" || Boolean(draft),
     embed,
-    script: PUBLISH_CONFIRM_SCRIPT + SUGGEST_SCRIPT + BUILDER_SCRIPT + (embed ? EMBED_SCRIPT : "") + (tabbed ? OWNER_TABS_SCRIPT : "") + (celebrate ? CELEBRATE_SCRIPT : ""),
+    script: PUBLISH_CONFIRM_SCRIPT + SUGGEST_SCRIPT + (inRegion ? builderScriptIn() : BUILDER_SCRIPT) + (embed ? EMBED_SCRIPT : "") + (tabbed ? OWNER_TABS_SCRIPT : "") + (celebrate ? CELEBRATE_SCRIPT : ""),
   });
 }
 
@@ -1474,6 +1479,11 @@ const CELEBRATE_SCRIPT = `
   }
   requestAnimationFrame(frame);
 })();`;
+
+/** The builder script with India's hours prefill and phone example (only used for Indian requests). */
+function builderScriptIn(): string {
+  return BUILDER_SCRIPT.replace(JSON.stringify(HOURS_TEMPLATE), JSON.stringify(HOURS_EXAMPLE_IN)).replace("like (201) 555-0100.", `like ${phoneExample("IN")}.`);
+}
 
 const BUILDER_SCRIPT = `
 (function(){

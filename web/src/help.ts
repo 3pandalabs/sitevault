@@ -27,9 +27,41 @@ const fmt = (d: Date) => d.toLocaleDateString("en-US", { year: "numeric", month:
 /** Topics about AdVault or its offer credits: left out for India (region.ts). */
 const INDIA_HIDDEN_TOPICS = new Set(["offer", "advault", "ads"]);
 
-export function helpTopics(cfg: BillingConfig, now: Date, india = false): HelpTopic[] {
+/**
+ * India (region.ts): AdVault topics are dropped and the answers that name AdVault or Stripe
+ * are replaced. `playOn` = PLAY_BILLING on (price/cancel then describe the Google Play pass).
+ * Prices mirror PLAN_PRODUCTS in docs/india-play-billing-plan.md (INR, GST included).
+ * The delete answer points at /delete-account (added by the India UI PR; merge that first).
+ */
+export function helpTopics(cfg: BillingConfig, now: Date, india = false, playOn = false): HelpTopic[] {
   const topics = allTopics(cfg, now);
-  return india ? topics.filter((t) => !INDIA_HIDDEN_TOPICS.has(t.id)) : topics;
+  if (!india) return topics;
+  return topics.filter((t) => !INDIA_HIDDEN_TOPICS.has(t.id)).map((t) => indiaTopic(t, playOn));
+}
+
+const INDIA_PRICE = "Building is free; you pay when you publish. In India you pay through Google Play in the Android app: Basic is ₹799 or Pro is ₹1,499 for one year, GST included. It is a one-time yearly pass that does not renew by itself.";
+
+function indiaTopic(t: HelpTopic, playOn: boolean): HelpTopic {
+  switch (t.id) {
+    case "price":
+      return playOn ? { ...t, a: INDIA_PRICE } : t;
+    case "cancel":
+      return playOn
+        ? { ...t, q: "Do I need to cancel?", a: "No. Your yearly pass does not renew by itself, so there is nothing to cancel. When the year ends you can buy another in the app. Refunds are handled by Google Play.", links: [MINE] }
+        : t;
+    case "login":
+      return { ...t, a: "Use Forgot password and we'll email you a link. If you only have an old edit link and lost it, send us a message with your web address." };
+    case "delete":
+      return {
+        ...t,
+        q: "How do I delete my website and data?",
+        a: "Open Delete my SiteVault site and data (sign in as the owner or use your private edit key), type your website's address to confirm, and it is deleted. Google Play purchases are not refunded by deleting. To delete your sign-in as well, send us a message.",
+        keys: [...t.keys, "delete site", "delete my data", "erase"],
+        links: [{ label: "Delete my site and data", href: "/delete-account" }, MINE],
+      };
+    default:
+      return t;
+  }
 }
 
 function allTopics(cfg: BillingConfig, now: Date): HelpTopic[] {
