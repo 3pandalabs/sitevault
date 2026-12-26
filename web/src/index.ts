@@ -182,6 +182,7 @@ import { DRAFT_TTL_MS, draftExpired, draftFileKeys, draftPrefill, loadDraft, sav
 import { esc, randomKey, safeEqual, sha256Hex, slugify } from "./util.js";
 import type { PlayEnv } from "./play.js";
 import { PLAY_SYNC_CRON, deletePlayTokensForSite, playMetrics, playSync, playVerify } from "./playBilling.js";
+import { DELETED_PREFIX, DELETED_TTL_SECONDS } from "./backup.js";
 import { deleteSiteNotice, deleteAccountPage, deleteErrorMessage, deletedPage, planPickerPage } from "./indiaUi.js";
 import { playEnabled } from "./play.js";
 import {
@@ -1098,7 +1099,7 @@ async function deleteInternal(request: Request, env: Env, url: URL, slug: string
   if (!allowed) return json({ ok: false, error: "not_your_site" }, 403);
   if (site.billing?.subscriptionId && site.billing.renewing) return json({ ok: false, error: "has_subscription" }, 409);
 
-  const old = await purgeSite(env, site, slug);
+  const { old } = await purgeSite(env, site, slug);
   console.log("site_deleted_internal", { slug: site.slug, aliases: old.length, advaultUserId });
   return json({ ok: true, slug: site.slug, deleted: true });
 }
@@ -1108,7 +1109,7 @@ async function deleteInternal(request: Request, env: Env, url: URL, slug: string
  * self-serve delete): files, lead photos, indexes, aliases, the record, the
  * address reservation, the account link and visit stats. Returns the old addresses.
  */
-async function purgeSite(env: Env, site: Site, requestedSlug: string): Promise<string[]> {
+async function purgeSite(env: Env, site: Site, requestedSlug: string): Promise<{ old: string[]; playTokens: number }> {
   await deletePhotos(env, siteFileKeys(site));
   for (const sl of [site.slug, ...(site.aliases ?? [])]) await deleteLeadPhotos(env, sl);
   await unindexSite(env, site);
@@ -1116,6 +1117,8 @@ async function purgeSite(env: Env, site: Site, requestedSlug: string): Promise<s
   for (const a of old) if ((await env.SITES.get(aliasKey(a))) === site.slug) await env.SITES.delete(aliasKey(a));
   await env.SITES.delete(siteKey(site.slug));
   await releaseAddress(env, site.slug, ...old);
+  // Tell the daily backup job to purge its second copy of this site's photos (backup.ts).
+  for (const sl of new Set([site.slug, ...old])) await env.SITES.put(`${DELETED_PREFIX}${sl}`, new Date().toISOString(), { expirationTtl: DELETED_TTL_SECONDS });
   const owner = site.ownerId ? await loadAccount(env.SITES, site.ownerId) : null;
   if (owner) {
     const gone = new Set([site.slug, requestedSlug, ...old]);
@@ -1128,7 +1131,9 @@ async function purgeSite(env: Env, site: Site, requestedSlug: string): Promise<s
       console.warn("stats delete failed", String(err));
     }
   }
-  return old;
+  // Purchase-token records for this site (India Play billing; a no-op elsewhere).
+  const playTokens = await deletePlayTokensForSite(env, site.slug);
+  return { old, playTokens };
 }
 
 function renderCtx(env: Env, slug: string): RenderContext {
@@ -3588,6 +3593,19 @@ async function planPicker(request: Request, env: Env, url: URL, slug: string): P
   return res;
 }
 
+export const DELETE_ATTEMPTS_PER_HOUR = 5;
+async function deleteRateKeys(request: Request, slug: string): Promise<string[]> {
+  const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
+  return [`rl:del:ip:${await sha256Hex(ip)}`, `rl:del:slug:${await sha256Hex(slug || "-")}`];
+}
+async function deleteBlocked(env: Env, keys: string[]): Promise<boolean> {
+  for (const k of keys) if (Number((await env.SITES.get(k)) ?? "0") >= DELETE_ATTEMPTS_PER_HOUR) return true;
+  return false;
+}
+async function deleteCountFailure(env: Env, keys: string[]): Promise<void> {
+  for (const k of keys) await env.SITES.put(k, String(Number((await env.SITES.get(k)) ?? "0") + 1), { expirationTtl: 3600 });
+}
+
 const deleteOn = (request: Request, env: Env) => isIndia(request, env) || playEnabled(env);
 
 async function deleteAccountGet(request: Request, env: Env, url: URL): Promise<Response> {
@@ -3608,15 +3626,21 @@ async function deleteAccountPost(request: Request, env: Env): Promise<Response> 
   const confirm = (form?.fields.confirm ?? "").trim().toLowerCase();
   const signedIn = Boolean(await currentAccount(env.SITES, request));
   const fail = (code: string, status: number) => html(deleteAccountPage({ slug, signedIn, error: deleteErrorMessage(code) }), status);
-  if (!/^[a-z0-9-]{1,63}$/.test(slug)) return fail("forbidden", 403);
+  // Failed attempts are limited per network address and per address-being-attacked (edit keys can't be brute-forced).
+  const rl = await deleteRateKeys(request, slug);
+  if (await deleteBlocked(env, rl)) return fail("rate", 429);
+  const bad = async (code: string, status: number) => {
+    await deleteCountFailure(env, rl);
+    return fail(code, status);
+  };
+  if (!/^[a-z0-9-]{1,63}$/.test(slug)) return bad("forbidden", 403);
   // Auth first (edit key, or the signed-in owner with a same-origin request), so the confirm check can't be used to probe.
   const site = await authorize(env, slug, key, request);
-  if (!site) return fail("forbidden", 403);
-  if (confirm !== site.slug) return fail("confirm", 400);
+  if (!site) return bad("forbidden", 403);
+  if (confirm !== site.slug) return bad("confirm", 400);
   if (site.billing?.subscriptionId && site.billing.renewing) return fail("has_subscription", 409);
-  await purgeSite(env, site, slug);
-  const tokens = await deletePlayTokensForSite(env, site.slug);
-  console.log("site_deleted_self_serve", { slug: site.slug, playTokens: tokens });
+  const { playTokens } = await purgeSite(env, site, slug);
+  console.log("site_deleted_self_serve", { slug: site.slug, playTokens });
   const res = html(deletedPage(site.slug));
   res.headers.set("cache-control", "no-store");
   return res;

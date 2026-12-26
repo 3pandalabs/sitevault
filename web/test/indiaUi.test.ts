@@ -194,6 +194,23 @@ describe("delete my site and data (/delete-account)", () => {
     expect(kv.data.has("site:sharma-tailors")).toBe(true);
   });
 
+  it("rate-limits failed attempts (5/hour per address and per site), without blocking the owner's first try", async () => {
+    await seedSite();
+    for (let i = 0; i < 5; i++) expect((await post({ slug: "sharma-tailors", key: `wrong${i}`, confirm: "sharma-tailors" }, { "cf-connecting-ip": `9.9.9.${i}` })).status).toBe(403);
+    // 6th try, even from a fresh IP and with the right key: the per-site limit holds
+    expect((await post({ slug: "sharma-tailors", key: KEY, confirm: "sharma-tailors" }, { "cf-connecting-ip": "1.2.3.4" })).status).toBe(429);
+    expect(kv.data.has("site:sharma-tailors")).toBe(true);
+    // per-IP: another site name from the same IP
+    for (let i = 0; i < 5; i++) await post({ slug: `nope-${i}`, key: "x", confirm: "x" }, { "cf-connecting-ip": "7.7.7.7" });
+    expect((await post({ slug: "sharma-tailors", key: KEY, confirm: "sharma-tailors" }, { "cf-connecting-ip": "7.7.7.7" })).status).toBe(429);
+  });
+
+  it("deleting leaves a tombstone so the backup job purges the photo copies", async () => {
+    await seedSite();
+    expect((await post({ slug: "sharma-tailors", key: KEY, confirm: "sharma-tailors" })).status).toBe(200);
+    expect(kv.data.has("deleted:sharma-tailors")).toBe(true);
+  });
+
   it("refuses when the typed address doesn't match", async () => {
     await seedSite();
     const res = await post({ slug: "sharma-tailors", key: KEY, confirm: "sharma" });

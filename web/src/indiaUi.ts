@@ -153,6 +153,7 @@ export type DeletePageOpts = {
 const DELETE_ERRORS: Record<string, string> = {
   confirm: "The address you typed doesn't match. Type your website's address exactly to confirm.",
   forbidden: "We couldn't check that you own this website. Use your private edit key (from your edit link), or sign in as the owner first.",
+  rate: "Too many attempts. Please wait an hour and try again, or email us.",
   has_subscription: "This website has a renewing plan. Contact us and we'll cancel it first.",
 };
 export const deleteErrorMessage = (code: string): string => DELETE_ERRORS[code] ?? "We couldn't delete the website. Please try again, or contact us.";
@@ -184,7 +185,7 @@ export function deleteAccountPage(o: DeletePageOpts = {}): string {
 <ul>
   <li><strong>Google Play purchases are not refunded by deleting.</strong> Refunds are handled by Google Play.</li>
   <li>Your sign-in (email and password) is a separate 3PandaLabs account. To delete it too, email <a href="mailto:${INDIA_CONTACT}">${INDIA_CONTACT}</a>.</li>
-  <li>Backups are overwritten within 30 days. Google keeps its own payment records.</li>
+  <li>Backup copies: our dated backups are deleted after 30 days, and backup copies of your website's photos and files are removed by the next daily backup run. Google keeps its own payment records.</li>
 </ul>
 <h2>How</h2>
 <p>Enter your website's address and confirm it. This can't be undone.</p>
