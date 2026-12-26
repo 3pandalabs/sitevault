@@ -1,5 +1,7 @@
 package com.threepandalabs.sitevault;
 
+import com.google.androidbrowserhelper.playbilling.digitalgoods.DigitalGoodsRequestHandler;
+
 
 
 public class DelegationService extends
@@ -8,7 +10,7 @@ public class DelegationService extends
     public void onCreate() {
         super.onCreate();
 
-        
+        registerExtraCommandHandler(new DigitalGoodsRequestHandler(getApplicationContext()));
     }
 }
 
