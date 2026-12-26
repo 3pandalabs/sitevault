@@ -11,7 +11,7 @@
   "navigationDividerColor": "#27272A",
   "navigationDividerColorDark": "#000000",
   "backgroundColor": "#09090B",
-  "enableNotifications": false,
+  "enableNotifications": true,
   "startUrl": "/?source=twa",
   "iconUrl": "https://sitevault.3pandalabs.com/icon-512.png",
   "maskableIconUrl": "https://sitevault.3pandalabs.com/icon-maskable.png",
@@ -20,8 +20,8 @@
     "path": "../../keys/sitevault-upload.jks",
     "alias": "upload"
   },
-  "appVersionName": "1.0.0",
-  "appVersionCode": 1,
+  "appVersionName": "1.1.0",
+  "appVersionCode": 2,
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
   "webManifestUrl": "https://sitevault.3pandalabs.com/manifest.webmanifest",
@@ -37,5 +37,5 @@
   "additionalTrustedOrigins": [],
   "retainedBundles": [],
   "displayOverride": [],
-  "appVersion": "1.0.0"
+  "appVersion": "1.1.0"
 }
