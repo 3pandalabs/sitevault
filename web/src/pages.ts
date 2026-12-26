@@ -3,6 +3,7 @@
 // that shrinks photos in the browser before upload, so a 12 MB phone photo
 // arrives as ~300 KB; without JavaScript the form still posts normally.
 
+import { indiaPrivacyAddendum, indiaTermsAddendum } from "./india-legal.js";
 import { bookingSettingsSection } from "./leads-pages.js";
 import {
   BEFORE_AFTER_CATEGORIES,
@@ -2112,7 +2113,7 @@ export function messagePage(title: string, message: string, status = "Not found"
   });
 }
 
-export function privacyPage(): string {
+export function privacyPage(opts: { india?: boolean } = {}): string {
   return layout({
     title: "Privacy — SiteVault",
     path: "/privacy",
@@ -2159,12 +2160,12 @@ export function privacyPage(): string {
 <p><strong>What is kept:</strong> AdVault keeps payment and invoice records and the ads they paid for for up to eight years, because tax law requires it, no longer linked to your email (see <a href="https://advault.3pandalabs.com/privacy#delete-account">AdVault's privacy policy</a>). Stripe keeps its own payment records for any SiteVault plan.</p>
 <p><strong>Your website is removed separately.</strong> Deleting the account doesn't take your website offline. Email <a href="mailto:${CONTACT}">${CONTACT}</a> with your web address: we confirm with you at the phone number on the site, cancel any yearly renewal, then take it offline and delete its photos, video and before &amp; after photos. We keep a short record of the removed site (its address and text, without photos) so the address is never given to someone else. If you also want SiteVault's own copy of your email and account ID deleted, say so in the same email.</p>
 <h2>Children</h2>
-<p>SiteVault is for businesses and is not directed at children under 13.</p>
+<p>SiteVault is for businesses and is not directed at children under 13.</p>${opts.india ? indiaPrivacyAddendum() : ""}
 </section>`,
   });
 }
 
-export function termsPage(): string {
+export function termsPage(opts: { india?: boolean } = {}): string {
   return layout({
     title: "Terms — SiteVault",
     path: "/terms",
@@ -2193,7 +2194,7 @@ export function termsPage(): string {
 <h2>No guarantee</h2>
 <p>SiteVault is provided as is. We work to keep sites online but don't guarantee uninterrupted service. To the extent the law allows, our liability is limited to the amount you've paid us in the last 12 months.</p>
 <h2>Law</h2>
-<p>These terms are governed by the laws of New Jersey, USA.</p>
+<p>These terms are governed by the laws of New Jersey, USA.</p>${opts.india ? indiaTermsAddendum() : ""}
 </section>`,
   });
 }

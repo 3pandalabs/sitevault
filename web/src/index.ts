@@ -139,6 +139,7 @@ import {
   type PriceIds,
 } from "./billing.js";
 import { isIndia, stripAdvault } from "./region.js";
+import { REPORT_SITE_HREF } from "./india-legal.js";
 import { APP_COOKIE_SET, PLAY_URL, APP_PAYMENTS_MESSAGE, appModePage, appSignal, isAppRequest } from "./app.js";
 import { cancelSubscription, createCheckoutSession, createPortalSession, retrieveCheckoutSession, verifyStripeSignature } from "./stripe.js";
 import { TAP_KINDS, classifySource, hitFor, isBot, isPrefetch, readStats, recordHit, tapSource, type TapKind } from "./stats.js";
@@ -380,7 +381,9 @@ async function withIndiaMode(request: Request, env: Env, res: Response): Promise
   if (!(res.headers.get("content-type") ?? "").startsWith("text/html")) return res;
   const headers = new Headers(res.headers);
   headers.delete("content-length");
-  return new Response(stripAdvault(await res.text()), { status: res.status, statusText: res.statusText, headers });
+  // India: a visible "Report a site" link in the footer (IT Rules 2021 intermediary contact).
+  const page = stripAdvault(await res.text()).replace('<a href="/contact">Contact us</a>', `<a href="/contact">Contact us</a><a href="${REPORT_SITE_HREF}">Report a site</a>`);
+  return new Response(page, { status: res.status, statusText: res.statusText, headers });
 }
 
 /** Embed mode (AdVault's frame) is left exactly as it was: no app-mode rewriting there. */
@@ -562,8 +565,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, head = f
     if (path === "/reset-password") return html(resetPasswordPage({ token: url.searchParams.get("token") ?? undefined }));
     if (path === "/account") return accountHome(request, env, url);
     if (path === "/admin") return adminDashboard(request, env);
-    if (path === "/privacy") return html(privacyPage());
-    if (path === "/terms") return html(termsPage());
+    if (path === "/privacy") return html(privacyPage({ india: isIndia(request, env) }));
+    if (path === "/terms") return html(termsPage({ india: isIndia(request, env) }));
     if (path === "/contact") {
       const account = await currentAccount(env.SITES, request);
       return html(contactPage({ signedIn: account !== null, values: { email: shownEmail(account?.email) ?? "" } }));
